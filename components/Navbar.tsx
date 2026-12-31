@@ -146,6 +146,12 @@ export default function Navbar({ revealed }: { revealed: boolean }) {
           </div>
         </nav>
         <div className="nav-right">
+          <button type="button" className="nav-sound" aria-label="Swap black and white" title="Swap black and white" onClick={() => window.dispatchEvent(new Event("bot:swap"))}>
+            <svg className="nav-shade" viewBox="0 0 9 9" shapeRendering="crispEdges" aria-hidden="true">
+              <path fillRule="evenodd" d="M0 0h9v9h-9zM1 1v7h7v-7z" />
+              <path d="M1 1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h-7z" />
+            </svg>
+          </button>
           <button type="button" className="nav-sound" aria-pressed={!muted} aria-label="Bot sounds" title={muted ? "Turn the bot’s sounds on" : "Turn the bot’s sounds off"} onClick={toggleSound}>
             <svg viewBox="0 0 12 9" shapeRendering="crispEdges" aria-hidden="true">
               <path d="M0 3h2v-1h1v-1h1v-1h1v9h-1v-1h-1v-1h-1v-1h-2z" />

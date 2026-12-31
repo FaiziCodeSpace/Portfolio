@@ -5,7 +5,6 @@ import gsap from "gsap";
 import { act, bot } from "@/lib/bot";
 
 const HELLO = ["Hi, I’m Faizi’s bot.", "He turns messy ideas into things that work.", "Scroll down. I’ll come with you."];
-const GOODBYE = ["That’s all of me.", "Want to see me built again? Press the button."];
 const THINK: [number, number, string][] = [
   [0.5, 2.3, "Watch. This happens every time."],
   [3.9, 5, "Uh oh…"],
@@ -42,6 +41,14 @@ const AFTER: Record<string, string[]> = {
 };
 const REPLIES: Record<string, string[]> = {
   twang: ["Boing!", "Not the antenna!", "I get radio on that, you know."],
+  pet: ["Mmm. That’s nice.", "Yes. Right there.", "I like you.", "Head pats! Finally."],
+  love: ["Don’t stop. Ever.", "Okay, you’re my favourite.", "If I could purr, I would."],
+  forgive: ["Fine. I forgive you.", "Okay… we’re friends again."],
+  slap: ["Ow!", "Hey! What was that for?", "My good cheek!", "Rude."],
+  boop: ["Boop!", "Hey, my nose. Wait, I don’t have one."],
+  betrayed: ["But we were having a moment!"],
+  angry: ["That’s it. I’m not talking to you."],
+  grump: ["Hmph.", "Still angry.", "Pat my head and say sorry."],
   giggle: ["Hehe!", "That tickles!", "Stop it. Okay, one more."],
   ears: ["I can hear you.", "Testing. One, two.", "What? Louder!"],
   swap: ["New suit. Nice.", "Ooh, fancy.", "Can’t decide? Me neither."],
@@ -53,6 +60,8 @@ const REPLIES: Record<string, string[]> = {
   stretch: ["This is my new look.", "Do I look taller?", "Ooh, roomy in here."],
   face: ["I can see you better now.", "New eyes!", "How do I look?"],
 };
+const HEART = [".##.##.", "#oo#oo#", "#ooooo#", "#ooooo#", ".#ooo#.", "..#o#..", "...#..."];
+const POW = ["#...#...#", ".#.....#.", ".........", "#.......#", ".........", ".#.....#.", "#...#...#"];
 const TITLES = ["Hey, come back!", "The bot misses you"];
 
 export default function BotVoice({ active }: { active: boolean }) {
@@ -60,6 +69,8 @@ export default function BotVoice({ active }: { active: boolean }) {
   const saidRef = useRef<HTMLSpanElement>(null);
   const restRef = useRef<HTMLSpanElement>(null);
   const liveRef = useRef<HTMLParagraphElement>(null);
+  const heartsRef = useRef<HTMLDivElement>(null);
+  const powRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -111,6 +122,14 @@ export default function BotVoice({ active }: { active: boolean }) {
     };
 
     const sounds: Record<string, () => void> = {
+      pet: () => [0, 1, 2].forEach((step) => note(420 + step * 60, 470 + step * 60, 0.11, step * 0.1, 0.32, "sine")),
+      purr: () => [0, 1, 2, 3, 4].forEach((step) => note(118, 96, 0.05, step * 0.062, 0.5)),
+      love: () => [660, 830, 990, 1320].forEach((tone, step) => note(tone, tone * 1.03, 0.1, step * 0.085, 0.36, "sine")),
+      forgive: () => [420, 560, 740].forEach((tone, step) => note(tone, tone * 1.08, 0.1, step * 0.1, 0.38)),
+      slap: () => (note(1500, 140, 0.045, 0, 0.75, "square"), note(260, 70, 0.08, 0.01, 0.8), note(860, 460, 0.17, 0.1, 0.42)),
+      boop: () => note(720, 1080, 0.08, 0, 0.42, "sine"),
+      angry: () => [0, 1, 2].forEach((step) => note(230 - step * 24, 170 - step * 20, 0.13, step * 0.15, 0.55, "square")),
+      grump: () => note(260, 130, 0.2, 0, 0.5, "square"),
       twang: () => [0, 1, 2, 3, 4].forEach((step) => note(step % 2 ? 390 : 620, step % 2 ? 560 : 330, 0.09, step * 0.075, 0.5 - step * 0.08)),
       giggle: () => [880, 1040, 930, 1110, 1000].forEach((tone, step) => note(tone * 0.86, tone * 1.08, 0.065, step * 0.085, 0.4)),
       ears: () => [0, 0.13].forEach((at) => note(1250, 1250, 0.07, at, 0.3, "sine")),
@@ -125,6 +144,10 @@ export default function BotVoice({ active }: { active: boolean }) {
       face: () => (note(900, 1200, 0.06, 0, 0.4), note(1200, 1000, 0.08, 0.08, 0.35)),
       jump: () => note(300, 820, 0.22, 0.1, 0.42),
       land: () => note(150, 60, 0.12, 0, 0.7, "sine"),
+      open: () => [0, 1, 2].forEach((step) => note(320 + step * 150, 380 + step * 160, 0.07, step * 0.06, 0.34)),
+      tick: () => note(980, 1240, 0.05, 0, 0.36),
+      stamp: () => (note(170, 52, 0.12, 0, 0.9, "square"), note(1200, 300, 0.03, 0, 0.5, "square")),
+      sent: () => [523, 659, 784, 1047].forEach((tone, step) => note(tone, tone * 1.01, 0.13, step * 0.1, 0.4)),
       cheer: () => (note(740, 900, 0.07, 0, 0.34), note(990, 1180, 0.09, 0.08, 0.34)),
       depth: () => [0, 1, 2, 3, 4, 5, 6].forEach((step) => note(260 + step * 95, 300 + step * 110, 0.09, step * 0.07, 0.32)),
     };
@@ -137,7 +160,9 @@ export default function BotVoice({ active }: { active: boolean }) {
     let nextAt = 0;
     let side = "";
     let keep: (() => boolean) | null = null;
-    let queue: { text: string; keep: (() => boolean) | null }[] = [];
+    let queue: { text: string; keep: (() => boolean) | null; stay?: boolean }[] = [];
+    let asked = "";
+    let staying = false;
     let quiet = 0;
 
     const paint = (count: number) => {
@@ -152,7 +177,8 @@ export default function BotVoice({ active }: { active: boolean }) {
       gsap.to(box, still ? { autoAlpha: 0, duration: 0.1, overwrite: true } : { autoAlpha: 0, scale: 0.7, duration: 0.16, ease: "power2.in", overwrite: true });
     };
 
-    const say = (text: string, holds: (() => boolean) | null) => {
+    const say = (text: string, holds: (() => boolean) | null, stay = false) => {
+      staying = stay;
       words = text;
       shown = still ? text.length : 0;
       typed = 0;
@@ -163,7 +189,7 @@ export default function BotVoice({ active }: { active: boolean }) {
       paint(shown);
       put(true);
       gsap.fromTo(box, still ? { autoAlpha: 0 } : { autoAlpha: 1, scale: 0.45 }, still ? { autoAlpha: 1, duration: 0.15, overwrite: true } : { scale: 1, duration: 0.42, ease: "back.out(2.2)", overwrite: true });
-      if (still) holdUntil = gsap.ticker.time + 1.6 + text.length * 0.06;
+      if (still) holdUntil = stay ? Infinity : gsap.ticker.time + 1.6 + text.length * 0.06;
     };
 
     const tell = (texts: string[], holds: (() => boolean) | null, now = false) => {
@@ -180,12 +206,12 @@ export default function BotVoice({ active }: { active: boolean }) {
       const W = document.documentElement.clientWidth;
       const H = window.innerHeight;
       const phone = narrow.matches;
-      const stage = bot.place === "stage";
+      const stage = bot.place === "stage" || bot.place === "talk";
       const next = stage ? "stage" : phone || zone === "hero" || zone === "think" ? "left" : "above";
       if (next !== side || fresh) {
         side = next;
         box.dataset.side = next;
-        box.style.maxWidth = next === "left" ? `${Math.min(236, bot.left - 40)}px` : "";
+        box.style.maxWidth = next === "left" ? `${Math.min(236, bot.left - 40)}px` : phone && bot.place === "talk" ? "calc(100vw - 28px)" : "";
         size.w = box.offsetWidth;
         size.h = box.offsetHeight;
       }
@@ -263,11 +289,11 @@ export default function BotVoice({ active }: { active: boolean }) {
         }
         if (!asleep && time > quiet) {
           if (zone === "hero" && time - entered > 0.9) once("hello", HELLO, () => zone === "hero");
-          if (zone === "contact" && time - entered > 0.7) once("bye", GOODBYE, () => zone === "contact");
+          if (zone === "contact" && asked && gone && !queue.length && time > nextAt + 1.1) queue.push({ text: asked, keep: () => zone === "contact", stay: true });
           if (zone === "think") cue("think", THINK, bot.think, () => bot.think);
           if (zone === "skills") cue("skills", SKILLS, bot.skills, () => bot.skills);
         }
-        if (!asleep && bot.place !== "stage" && time - lastInput > 24 && gone && !queue.length) {
+        if (!asleep && bot.place !== "stage" && bot.place !== "talk" && time - lastInput > 24 && gone && !queue.length) {
           asleep = true;
           act("sleep");
           say("z z z", null);
@@ -277,7 +303,7 @@ export default function BotVoice({ active }: { active: boolean }) {
 
       if (gone && queue.length && time > nextAt) {
         const item = queue.shift()!;
-        if (!item.keep || item.keep()) say(item.text, item.keep);
+        if (!item.keep || item.keep()) say(item.text, item.keep, item.stay);
       }
       if (gone) return;
       put();
@@ -298,7 +324,7 @@ export default function BotVoice({ active }: { active: boolean }) {
           paint(shown);
           if (shown >= words.length) {
             box.dataset.typing = "false";
-            holdUntil = asleep ? Infinity : time + 1.25 + words.length * 0.036;
+            holdUntil = asleep || staying ? Infinity : time + 1.25 + words.length * 0.036;
           }
         }
       } else if (time > holdUntil) hush();
@@ -315,13 +341,51 @@ export default function BotVoice({ active }: { active: boolean }) {
       if (asleep) wake();
     };
 
+    const headAt = () => {
+      if (bot.place === "stage" || bot.place === "talk") return { x: bot.x, y: bot.y, unit: bot.unit };
+      return { x: bot.left + bot.size / 2, y: bot.top + bot.size * 0.26, unit: bot.size / 2 };
+    };
+
+    const hearts = Array.from(heartsRef.current?.children ?? []);
+    let nextHeart = 0;
+    const heart = (many: number) => {
+      if (still) return;
+      const head = headAt();
+      for (let i = 0; i < many; i++) {
+        const element = hearts[nextHeart++ % hearts.length];
+        const x = head.x + gsap.utils.random(-0.75, 0.75) * head.unit;
+        gsap
+          .timeline({ delay: i * 0.09 })
+          .set(element, { x, y: head.y - 6, scale: 0, rotation: gsap.utils.random(-16, 16), autoAlpha: 1, overwrite: true })
+          .to(element, { scale: gsap.utils.random(0.75, 1.2), duration: 0.3, ease: "back.out(3)" }, 0)
+          .to(element, { y: head.y - gsap.utils.random(58, 96), duration: 1.15, ease: "power1.out" }, 0)
+          .to(element, { x: x + gsap.utils.random(-22, 22), duration: 1.15, ease: "sine.inOut" }, 0)
+          .to(element, { scale: 0, duration: 0.2, ease: "power2.in" }, 0.95)
+          .set(element, { autoAlpha: 0 });
+      }
+    };
+
+    const pow = (way: number) => {
+      const element = powRef.current;
+      if (still || !element) return;
+      const head = headAt();
+      gsap
+        .timeline()
+        .set(element, { x: head.x + way * head.unit * 0.62, y: head.y + head.unit * 0.62, scale: 0.4, rotation: way * 12, autoAlpha: 1, overwrite: true })
+        .to(element, { scale: 1.25, duration: 0.14, ease: "power3.out" })
+        .to(element, { scale: 1.5, autoAlpha: 0, duration: 0.12, ease: "none" });
+    };
+
     const onAct = (event: Event) => {
-      const kind = (event as CustomEvent<string>).detail;
+      const raw = (event as CustomEvent<string>).detail;
+      const kind = raw.startsWith("slap") ? "slap" : raw;
+      if (kind === "slap") pow(raw === "slap-right" ? 1 : -1);
+      if (["pet", "purr", "love", "forgive"].includes(kind)) heart(kind === "love" ? 4 : 1);
       sounds[kind]?.();
       const lines = REPLIES[kind];
       if (!lines) return;
       const now = gsap.ticker.time;
-      const calm = { munch: 2.6, stretch: 5, swap: 1.2, face: 2.5 }[kind] ?? 0.9;
+      const calm = { munch: 2.6, stretch: 5, swap: 1.2, face: 2.5, pet: 3.2, slap: 0.7, grump: 1.4 }[kind] ?? 0.9;
       if (now - (spokeAt[kind] ?? -99) < calm) return;
       spokeAt[kind] = now;
       turns[kind] = (turns[kind] ?? -1) + 1;
@@ -338,6 +402,15 @@ export default function BotVoice({ active }: { active: boolean }) {
       if (liveRef.current && text) liveRef.current.textContent = text;
       if (zone !== "work" || !text || narrow.matches) return;
       tell([text, ...(AFTER[text] ?? [])], () => zone === "work" && workLine === text, true);
+    };
+
+    const onTell = (event: Event) => {
+      const { texts, stay } = (event as CustomEvent<{ texts: string[]; stay: boolean }>).detail;
+      asked = stay ? texts[texts.length - 1] : "";
+      queue = [];
+      if (!gone) hush();
+      nextAt = gsap.ticker.time + 0.12;
+      queue.push(...texts.map((text, index) => ({ text, keep: () => findZone() === "contact", stay: stay && index === texts.length - 1 })));
     };
 
     let cheeredAt = -9;
@@ -364,7 +437,7 @@ export default function BotVoice({ active }: { active: boolean }) {
       }
       document.title = title;
       lastInput = gsap.ticker.time;
-      if (performance.now() - leftAt > 3000) window.setTimeout(() => (asleep ? wake() : bot.place !== "stage" && act("back")), 350);
+      if (performance.now() - leftAt > 3000) window.setTimeout(() => (asleep ? wake() : bot.place !== "stage" && bot.place !== "talk" && act("back")), 350);
     };
 
     const touch = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"];
@@ -374,6 +447,7 @@ export default function BotVoice({ active }: { active: boolean }) {
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("bot:act", onAct);
     window.addEventListener("bot:say", onSay);
+    window.addEventListener("bot:tell", onTell);
     window.addEventListener("bot:cheer", onCheer);
     window.addEventListener("bot:mute", onMute);
     document.addEventListener("visibilitychange", onVisible);
@@ -388,11 +462,12 @@ export default function BotVoice({ active }: { active: boolean }) {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("bot:act", onAct);
       window.removeEventListener("bot:say", onSay);
+      window.removeEventListener("bot:tell", onTell);
       window.removeEventListener("bot:cheer", onCheer);
       window.removeEventListener("bot:mute", onMute);
       document.removeEventListener("visibilitychange", onVisible);
       document.title = title;
-      gsap.killTweensOf(box);
+      gsap.killTweensOf([box, powRef.current, ...hearts]);
       gsap.set(box, { autoAlpha: 0 });
       void audio?.close();
     };
@@ -411,6 +486,18 @@ export default function BotVoice({ active }: { active: boolean }) {
         <svg className="voice-tail" viewBox="0 0 5 4" shapeRendering="crispEdges">
           <path className="voice-ink" d="M0 0h5v1h-1v1h-1v1h-1v1h-2z" />
           <path className="voice-paper" d="M1 0h3v1h-1v1h-1v1h-1z" />
+        </svg>
+      </div>
+      <div ref={heartsRef} className="voice-hearts" aria-hidden="true">
+        {Array.from({ length: 9 }, (_, index) => (
+          <svg key={index} viewBox="0 0 7 7" shapeRendering="crispEdges">
+            {HEART.flatMap((row, y) => row.split("").map((dot, x) => (dot === "." ? null : <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" className={dot === "#" ? "voice-ink" : "voice-red"} />)))}
+          </svg>
+        ))}
+      </div>
+      <div ref={powRef} className="voice-pow" aria-hidden="true">
+        <svg viewBox="0 0 9 7" shapeRendering="crispEdges">
+          {POW.flatMap((row, y) => row.split("").map((dot, x) => (dot === "#" ? <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" /> : null)))}
         </svg>
       </div>
       <p ref={liveRef} className="voice-live" role="status" />

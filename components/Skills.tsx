@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { act, bot as shared } from "@/lib/bot";
+import { act, bot as shared, stroke } from "@/lib/bot";
+import { follow } from "@/lib/film";
 
 const FACE = "Anybody Variable";
 const LENGTH = 26;
@@ -50,6 +50,7 @@ uniform vec4 uPose;
 uniform vec4 uMode;
 uniform vec4 uEyes;
 uniform vec2 uEyeMode;
+uniform vec2 uBlush;
 uniform vec3 uBody;
 uniform vec3 uAccent;
 uniform vec3 uInk;
@@ -112,7 +113,9 @@ void main() {
   vec2 e = vec2(abs(p.x - uEyes.x) - uHalf * 0.32, p.y + 0.02 - uEyes.y);
   float open = uEyes.z;
   float eye;
-  if (uEyes.w > 1.5) eye = max(abs(abs(e.x) - abs(e.y)) * 0.707 - 0.036, max(abs(e.x), abs(e.y)) - 0.13);
+  if (uEyes.w > 3.5) eye = max(rbox(e, vec2(0.1, 0.12), 0.05), (-0.05 - e.x * 0.95 - e.y) * 0.72);
+  else if (uEyes.w > 2.5) eye = max(abs(abs(e.y) - (e.x + 0.09) * 0.75) * 0.8 - 0.036, max(abs(e.y) - 0.13, abs(e.x) - 0.12));
+  else if (uEyes.w > 1.5) eye = max(abs(abs(e.x) - abs(e.y)) * 0.707 - 0.036, max(abs(e.x), abs(e.y)) - 0.13);
   else if (uEyes.w > 0.5) eye = max(abs(length(e - vec2(0.0, 0.05)) - 0.115) - 0.042, e.y - 0.05);
   else if (uEyeMode.x > 1.5) eye = rbox(vec2(p.x - uEyes.x, e.y), vec2(uHalf * 0.5, mix(0.03, 0.1, open)), 0.03);
   else if (uEyeMode.x > 0.5) eye = rbox(e, vec2(0.15, mix(0.035, 0.15, open)), mix(0.035, 0.15, open));
@@ -120,6 +123,8 @@ void main() {
   float eyeOn = clamp(0.5 - eye * unit, 0.0, 1.0) * step(0.5, aInfo.z);
 
   vec3 color = mix(uBody, uAccent, max(aInfo.x, aInfo.y));
+  float cheek = clamp(0.5 - (length(vec2(p.x - uBlush.x * uHalf * 0.52, (p.y - 0.13) * 1.15)) - 0.125) * unit, 0.0, 1.0);
+  color = mix(color, vec3(0.9, 0.3, 0.2), cheek * uBlush.y * aInfo.x * step(0.5, aInfo.z));
   color = mix(color, DARK, eyeOn * aInfo.x);
   float light = max(dot(n, normalize(vec3(-0.45, -0.85, 0.75))), 0.0);
   vec3 lit = (color + 0.085 * (1.0 - max(aInfo.x, aInfo.y)) * step(uBody.r, 0.5)) * (0.52 + 0.72 * light);
@@ -201,12 +206,12 @@ in vec3 vColor;
 out vec4 outColor;
 void main() { outColor = vec4(vColor, 1.0); }`;
 
-type Shape = { hw: number; hh: number; hr: number; grow: number };
+type Shape = { hw: number; hh: number; hr: number; grow: number; bw: number; bh: number };
 type Model = { array: WebGLVertexArrayObject; buffer: WebGLBuffer; front: number; total: number; unit: number; key: string; shape: Shape };
-type Look = { x: number; y: number; cell: number; hop?: number; yaw?: number; pitch?: number; roll?: number; persp?: number; squash?: number; lean?: number; depth?: number; light?: number; wire?: number; alpha?: number; open?: number; happy?: number; lookX?: number; lookY?: number; face?: number };
+type Look = { x: number; y: number; cell: number; hop?: number; yaw?: number; pitch?: number; roll?: number; persp?: number; squash?: number; lean?: number; depth?: number; light?: number; wire?: number; alpha?: number; open?: number; happy?: number; lookX?: number; lookY?: number; face?: number; side?: number; blush?: number };
 
 const clamp = (low: number, high: number, value: number) => Math.min(high, Math.max(low, value));
-const footOf = (shape: Shape) => shape.hh + 0.05 + 2 * (0.2 + 0.42 * shape.grow);
+const footOf = (shape: Shape) => shape.hh + 0.05 + 2 * (0.2 + 0.42 * shape.grow + shape.bh);
 
 const Art = ({ rows }: { rows: string[] }) => (
   <svg viewBox="0 0 9 9" aria-hidden="true">
@@ -238,7 +243,6 @@ export default function Skills({ active }: { active: boolean }) {
     if (!section || !canvas || !back || !front || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const gl = canvas.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true });
     if (!gl) return;
-    gsap.registerPlugin(ScrollTrigger);
     section.dataset.live = "true";
     const page = document.documentElement;
     const one = <T extends Element = HTMLElement>(query: string) => section.querySelector<T>(query)!;
@@ -332,19 +336,19 @@ export default function Skills({ active }: { active: boolean }) {
 
     const model = (unit: number): Model => {
       const buffer = gl.createBuffer()!;
-      return { buffer, array: attach(botShader.program, buffer, [["aPos", 4], ["aInfo", 4]]), front: 0, total: 0, unit, key: "", shape: { hw: 0.78, hh: 0.5, hr: 0.3, grow: 0 } };
+      return { buffer, array: attach(botShader.program, buffer, [["aPos", 4], ["aInfo", 4]]), front: 0, total: 0, unit, key: "", shape: { hw: 0.78, hh: 0.5, hr: 0.3, grow: 0, bw: 0, bh: 0 } };
     };
 
     const sculpt = (item: Model, shape: Shape, full: boolean) => {
-      const key = `${shape.hw.toFixed(3)} ${shape.hh.toFixed(3)} ${shape.hr.toFixed(3)} ${shape.grow.toFixed(3)} ${full}`;
+      const key = `${shape.hw.toFixed(3)} ${shape.hh.toFixed(3)} ${shape.hr.toFixed(3)} ${shape.grow.toFixed(3)} ${shape.bw.toFixed(3)} ${shape.bh.toFixed(3)} ${full}`;
       if (key === item.key) return;
       item.key = key;
       item.shape = { ...shape };
       const { hw, hh } = shape;
       const unit = item.unit;
       const hr = Math.min(shape.hr, hw, hh);
-      const tw = 0.42 + 0.53 * shape.grow;
-      const th = 0.2 + 0.42 * shape.grow;
+      const tw = 0.42 + 0.53 * shape.grow + shape.bw;
+      const th = 0.2 + 0.42 * shape.grow + shape.bh;
       const ty = hh + 0.05 + th;
       const tr = 0.14 + shape.grow * 0.02;
       const cover = (d: number) => clamp(0, 1, 0.5 - d * unit);
@@ -423,7 +427,7 @@ export default function Skills({ active }: { active: boolean }) {
     const zero = () => ({ x: 0, y: 0, cell: 6, hop: 0, squash: 0, yaw: 0, pitch: 0, persp: 0, depth: 0, light: 0, wire: 0, hw: 0.78, hh: 0.5, hr: 0.3, grow: 0, lit: 0.5, list: 0, act: 0, sleep: 0, crew: 0, pose: 0, floor: 0, free: 0, curX: 0, curY: 0, grab: 0, nudge: 0 });
     let s = zero();
     const mine = { touched: false, hw: 0.78, hh: 0.5, hr: 0.3, face: 0 };
-    const live = { open: 1, happy: 0, lookX: 0, lookY: 0, lean: 0, hop: 0, squash: 0, spin: 0, turn: 0, flip: 0, munch: 0, twang: 0, sway: 0, nap: 0 };
+    const live = { open: 1, happy: 0, lookX: 0, lookY: 0, lean: 0, hop: 0, squash: 0, spin: 0, turn: 0, flip: 0, munch: 0, twang: 0, sway: 0, nap: 0, kick: 0, side: 0, blush: 0, pet: 0, tilt: 0 };
     const pointer = { x: 0, y: 0, seen: false, over: 0 };
     const motion = { clock: 0, held: false };
     const drag = { on: false, x: 0, y: 0, last: 0, moved: 0, spun: 0 };
@@ -431,7 +435,7 @@ export default function Skills({ active }: { active: boolean }) {
     let wave = 0;
     let film: gsap.core.Timeline | null = null;
     let reel: gsap.core.Timeline | null = null;
-    let trigger: ScrollTrigger | null = null;
+    let stop: (() => void) | null = null;
     let width = 0;
     let height = 0;
     let cap = 0.7;
@@ -771,6 +775,7 @@ export default function Skills({ active }: { active: boolean }) {
       gl.uniform4f(at("uMode"), look.depth ?? 0, look.light ?? 0, look.wire ?? 0, look.alpha ?? 1);
       gl.uniform4f(at("uEyes"), look.lookX ?? 0, look.lookY ?? 0, look.open ?? 1, look.happy ?? 0);
       gl.uniform2f(at("uEyeMode"), look.face ?? 0, 0);
+      gl.uniform2f(at("uBlush"), look.side ?? 0, look.blush ?? 0);
       gl.uniform1f(at("uHalf"), shape.hw);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, layer === "all" ? item.total : item.front);
     };
@@ -873,7 +878,7 @@ export default function Skills({ active }: { active: boolean }) {
       const posterTop = introTop + intro.offsetHeight + (tiny ? 26 : H * 0.05);
       const posterEnd = tiny ? H - (unit === 11 ? 182 : 226) : H - Math.max(34, H * 0.06);
       const pitch = (posterEnd - posterTop) / 5;
-      const posterH = Math.min(pitch * (tiny ? 0.4 : 0.58), (tiny ? W - lay.edge * 2 : W * 0.55) / widest);
+      const posterH = Math.min(tiny ? Math.min(pitch * 0.4, pitch - whys[0].offsetHeight - 22) : pitch * 0.58, (tiny ? W - lay.edge * 2 : W * 0.55) / widest);
       const rowGap = (posterEnd - posterTop - posterH - (tiny ? whys[0].offsetHeight + 7 : 0)) / 4;
       poster = names.map((_, index) => ({ x: lay.edge, y: posterTop + index * rowGap, w: ratio[index] * posterH, h: posterH }));
       whys.forEach((why, index) => {
@@ -921,7 +926,7 @@ export default function Skills({ active }: { active: boolean }) {
       gl.bindBuffer(gl.ARRAY_BUFFER, floorBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STATIC_DRAW);
 
-      trigger?.kill();
+      stop?.();
       reel?.kill();
       film?.kill();
       s = zero();
@@ -1029,7 +1034,7 @@ export default function Skills({ active }: { active: boolean }) {
         .timeline({ paused: true })
         .to(s, { lit: 5, duration: LEAD - 0.7, ease: "none" }, 0)
         .add(line, LEAD);
-      trigger = ScrollTrigger.create({ animation: reel, trigger: section, start: "top top", end: "bottom bottom", scrub: 0.5 });
+      stop = follow(reel, section);
       mailing = false;
       clearMail();
     };
@@ -1053,9 +1058,11 @@ export default function Skills({ active }: { active: boolean }) {
       shared.skills = reel ? reel.time() : 0;
       const above = rect.top > height;
       const gone = rect.bottom <= 0;
-      setMode(above || (now <= 0.8 && !gone) ? "flat" : gone || now >= 25.86 ? "deep" : "stage");
+      setMode(above || (now <= 0.8 && !gone) ? "flat" : gone || now >= 25.86 ? (shared.talk.w > 0.002 ? "talk" : "deep") : "stage");
+      const talk = shared.talk;
+      const chat = gone || now >= 25.86 ? talk.w : 0;
       const amber = now > 21.05 && rect.bottom > 60 && rect.top < 60;
-      if (amber !== toned) {
+      if (amber !== toned || (amber && page.dataset.tone !== "amber")) {
         toned = amber;
         if (amber) page.dataset.tone = "amber";
         else delete page.dataset.tone;
@@ -1143,14 +1150,16 @@ export default function Skills({ active }: { active: boolean }) {
         });
       }
 
-      const shape: Shape = { hw: s.hw, hh: s.hh, hr: s.hr, grow: s.grow };
+      const shape: Shape = { hw: s.hw, hh: s.hh, hr: s.hr, grow: s.grow, bw: chat > 0 ? talk.bw * talk.k : 0, bh: chat > 0 ? talk.bh * talk.k : 0 };
       if (mine.touched) {
         const own = gone ? 1 : s.list;
         shape.hw += (mine.hw - shape.hw) * own;
         shape.hh += (mine.hh - shape.hh) * own;
         shape.hr += (mine.hr - shape.hr) * own;
       }
-      sculpt(hero, shape, s.depth > 0 || gone);
+      sculpt(hero, shape, (s.depth > 0 || gone) && (chat === 0 || talk.k === 0 || talk.k === 1));
+      Object.assign(shared.shape, { hw: shape.hw, hh: shape.hh, hr: shape.hr });
+      shared.face = mine.face;
       const unit = hero.unit;
       const pose = poseAt(motion.clock);
       if (!motion.held && s.pose > 0) motion.clock = (motion.clock + dt / 3.6) % 1;
@@ -1169,13 +1178,23 @@ export default function Skills({ active }: { active: boolean }) {
       if (mine.touched) {
         const halfPx = (shape.hw + 0.22) * unit * look.cell;
         const highPx = (footOf(shape) + shape.hh + 0.54) * unit * look.cell;
-        const sideRoom = Math.min(look.x - (small() || gone ? 4 : Math.min(look.x * 0.8, lay.left - 20)), window.innerWidth - look.x - 4);
-        const upRoom = gone ? highPx : Math.max(60, look.y - (small() ? lay.top - 10 : 90));
+        const sideRoom = Math.min(look.x - (small() || gone || chat > 0 ? 4 : Math.min(look.x * 0.8, lay.left - 20)), window.innerWidth - look.x - 4);
+        const upRoom = gone || chat > 0 ? highPx : Math.max(60, look.y - (small() ? lay.top - 10 : 90));
         look.cell *= Math.min(1, sideRoom / halfPx, upRoom / highPx);
+      }
+      if (chat > 0) {
+        look.x += (talk.x - look.x) * chat;
+        look.y += (talk.y - look.y) * chat;
+        look.cell += (talk.u / unit - look.cell) * chat;
+        look.hop += talk.hop;
+        look.squash = look.squash! + talk.squash;
+        look.yaw = look.yaw! * (1 - chat);
+        look.pitch = look.pitch! + (0.11 - look.pitch!) * chat;
+        look.persp = look.persp! + (0.0004 - look.persp!) * chat;
       }
       const tall = look.cell * unit * 2;
       look.hop += live.hop * tall * 0.55;
-      look.squash = look.squash! + live.squash + live.munch + Math.sin(time * 2) * 0.035 * live.nap + (s.sleep > 0 ? Math.sin(time * 2.1) * 0.035 * s.sleep : 0);
+      look.squash = look.squash! + live.squash + live.munch + Math.sin(time * 2) * 0.035 * live.nap + (0.05 + Math.sin(time * 11) * 0.035) * live.pet + (s.sleep > 0 ? Math.sin(time * 2.1) * 0.035 * s.sleep : 0);
       if (!drag.on) {
         live.spin *= Math.exp(-dt * 1.7);
         if (Math.abs(live.spin) < 0.01) live.spin = 0;
@@ -1191,8 +1210,10 @@ export default function Skills({ active }: { active: boolean }) {
         live.turn = 0;
         live.spin = 0;
       }
-      look.yaw = look.yaw! + live.turn * (gone ? 0 : s.free) + live.flip;
-      look.roll = look.roll! + Math.sin(time * 7) * live.sway * 0.13;
+      look.yaw = look.yaw! + live.turn * (gone ? 0 : s.free) + live.flip + live.kick * (1 - chat);
+      live.tilt += (clamp(-1, 1, (pointer.x - look.x) / Math.max(1, look.cell * unit)) * live.pet - live.tilt) * (1 - Math.exp(-dt * 7));
+      look.roll = look.roll! + live.tilt * 0.17 - live.kick * 0.22 + Math.sin(time * 7) * live.sway * 0.13;
+      look.roll *= 1 - chat;
 
       const middleY = look.y - look.hop - tall * 0.5;
       const dx = pointer.x - look.x;
@@ -1207,16 +1228,17 @@ export default function Skills({ active }: { active: boolean }) {
       lastX = look.x;
       live.lean += (Math.sin(time * 1.7) * 0.1 - clamp(-0.7, 0.7, speed * 0.008) - live.lean) * ease;
       if (s.depth > 0.9 || gone) {
-        look.yaw += live.lookX * 2.6;
-        look.pitch = look.pitch! - live.lookY * (gone ? 2.4 : 0);
+        look.yaw += live.lookX * (2.6 - 2 * chat);
+        look.pitch = look.pitch! - live.lookY * (gone ? 2.4 : 0) * (1 - chat);
       }
       if (time > blinkAt && live.nap < 0.1) {
         blinkAt = time + 2.5 + Math.random() * 3;
         gsap.to(live, { open: 0, duration: 0.07, yoyo: true, repeat: 1, ease: "sine.inOut" });
       }
-      Object.assign(look, { open: live.open * (1 - (gone ? 0 : s.sleep)) * (1 - live.nap), happy: s.sleep > 0.3 && !gone ? 0 : Math.max(live.happy, s.pose > 0.9 ? pose.happy : 0), lookX: live.lookX, lookY: live.lookY, lean: live.lean + Math.sin(time * 34) * live.twang * 0.85 + Math.sin(time * 7) * live.sway * 0.8, face: gone || s.list > 0.3 ? mine.face : 0 });
+      Object.assign(look, { open: live.open * (1 - (gone ? 0 : s.sleep)) * (1 - live.nap), happy: s.sleep > 0.3 && !gone ? 0 : Math.max(live.happy, s.pose > 0.9 ? pose.happy : 0), side: live.side, blush: live.blush, lookX: live.lookX, lookY: live.lookY, lean: live.lean + Math.sin(time * 34) * live.twang * 0.85 + Math.sin(time * 7) * live.sway * 0.8, face: gone || s.list > 0.3 ? mine.face : 0 });
 
       Object.assign(shared, { x: look.x, y: look.y - look.hop - (footOf(shape) + shape.hh) * look.cell * unit, unit: look.cell * unit });
+      Object.assign(shared.body, { x: look.x, foot: look.y - look.hop, squash: look.squash, unit: look.cell * unit });
       if (!gone) {
         work(time, dt);
         const unitPx = look.cell * unit;
@@ -1325,6 +1347,11 @@ export default function Skills({ active }: { active: boolean }) {
       pointer.x = event.clientX;
       pointer.y = event.clientY;
       pointer.seen = event.pointerType !== "touch" || drag.on;
+      if (!drag.on && mode === "stage" && s.free > 0.9 && event.target === world && event.pointerType === "mouse") {
+        const high = shared.unit * hero.shape.hh * 2;
+        const top = shared.y;
+        if (event.clientY > top - 12 && event.clientY < top + high * 0.45 && Math.abs(event.clientX - shared.x) < shared.unit * hero.shape.hw) stroke(event.clientX);
+      }
       if (drag.on) {
         const step = event.clientX - drag.x;
         drag.x = event.clientX;
@@ -1467,14 +1494,38 @@ export default function Skills({ active }: { active: boolean }) {
     const onCheer = () => mode === "deep" && jump(0.8);
     const onAct = (event: Event) => {
       const kind = (event as CustomEvent<string>).detail;
-      if (mode === "flat" || !["giggle", "ears", "twang", "dizzy", "sleep", "wake", "back"].includes(kind)) return;
-      gsap.killTweensOf(live, "hop,squash,happy,twang,sway,nap,open");
-      Object.assign(live, { hop: 0, squash: 0, happy: 0, twang: 0, sway: 0, open: 1 });
+      if (mode === "flat") return;
+      if (kind === "petend") {
+        gsap.to(live, { pet: 0, duration: 0.3, overwrite: "auto" });
+        gsap.set(live, { happy: 0, delay: 0.5 });
+        return;
+      }
+      if (!["giggle", "ears", "twang", "dizzy", "sleep", "wake", "back", "pet", "love", "forgive", "slap-left", "slap-right", "boop", "angry", "grump"].includes(kind)) return;
+      gsap.killTweensOf(live, "hop,squash,happy,twang,sway,nap,open,kick,pet");
+      Object.assign(live, { kick: 0, pet: 0, hop: 0, squash: 0, happy: 0, twang: 0, sway: 0, open: 1 });
       const line = gsap.timeline();
       if (kind === "sleep") line.to(live, { nap: 1, duration: 0.6, ease: "sine.inOut" });
       else live.nap = 0;
       if (kind === "wake" || kind === "back") line.set(live, { happy: kind === "back" ? 1 : 0 }).to(live, { keyframes: { hop: [0, 0.6, 0] }, duration: 0.45, ease: "none" }, 0).fromTo(live, { squash: 0.18 }, { squash: 0, duration: 0.6, ease: "elastic.out(1, 0.4)" }, 0.45).set(live, { happy: 0 }, 1.8);
       if (kind === "giggle" || kind === "ears") line.set(live, { happy: kind === "giggle" ? 1 : 0 }).to(live, { keyframes: { squash: [0, 0.12, -0.05, 0.12, -0.05, 0.1, -0.03, 0] }, duration: 0.75, ease: "none" }, 0).set(live, { happy: 0 }, 1.5);
+      if (kind === "pet" || kind === "love") line.set(live, { happy: 1 }).to(live, { pet: 1, duration: 0.25 }, 0);
+      if (kind === "forgive") line.set(live, { happy: 1 }).to(live, { keyframes: { hop: [0, 0.5, 0] }, duration: 0.42, ease: "none" }, 0).to(live, { pet: 1, duration: 0.25 }, 0.42);
+      if (kind.startsWith("slap")) {
+        const side = kind === "slap-right" ? 1 : -1;
+        live.side = side;
+        gsap.killTweensOf(live, "blush");
+        gsap.timeline().set(live, { blush: 1 }).to(live, { blush: 0, duration: 1.6 }, 2.6);
+        line
+          .set(live, { happy: 3 })
+          .to(live, { kick: -side * 0.85, squash: 0.12, duration: 0.07, ease: "power3.out" }, 0)
+          .to(live, { kick: 0, squash: 0, duration: 1.1, ease: "elastic.out(1, 0.32)" }, 0.13)
+          .fromTo(live, { twang: 0.9 }, { twang: 0, duration: 1.1, ease: "power2.out" }, 0.02)
+          .set(live, { happy: 0, open: 1.3 }, 0.95)
+          .to(live, { open: 1, duration: 0.3 }, 1.7);
+      }
+      if (kind === "boop") line.set(live, { happy: 3 }).to(live, { keyframes: { squash: [0, 0.16, -0.06, 0] }, duration: 0.4, ease: "none" }, 0).set(live, { happy: 1 }, 0.45).set(live, { happy: 0 }, 1.5);
+      if (kind === "angry") line.set(live, { happy: 4 }).to(live, { keyframes: { squash: [0, 0.12, -0.04, 0.1, -0.03, 0] }, duration: 0.5, ease: "none" }, 0).to(live, { kick: Math.PI, duration: 0.6, ease: "back.inOut(1.3)" }, 1.3).to(live, { kick: 0, duration: 0.6, ease: "back.inOut(1.3)" }, 4.6).set(live, { happy: 0 }, 8.6);
+      if (kind === "grump") line.set(live, { happy: 4 }).to(live, { keyframes: { kick: [0, 0.35, -0.35, 0.25, 0] }, duration: 0.55, ease: "none" }, 0).set(live, { happy: 0 }, 6);
       if (kind === "twang") line.fromTo(live, { twang: 1 }, { twang: 0, duration: 1.5, ease: "power2.out" }).fromTo(live, { open: 1.35 }, { open: 1, duration: 0.25 }, 0.7);
       if (kind === "dizzy") line.set(live, { happy: 2 }).fromTo(live, { sway: 1 }, { sway: 0, duration: 2.8, ease: "power1.in" }, 0).set(live, { happy: 0 }, 2.7);
     };
@@ -1484,7 +1535,6 @@ export default function Skills({ active }: { active: boolean }) {
       timer = window.setTimeout(() => {
         if (front.clientWidth === width && Math.abs(front.clientHeight - height) < 120) return;
         compose();
-        ScrollTrigger.refresh();
       }, 200);
     };
 
@@ -1500,7 +1550,6 @@ export default function Skills({ active }: { active: boolean }) {
           nudge = cap / 2 - (size.fontBoundingBoxAscent - size.fontBoundingBoxDescent) / 400;
         }
         compose();
-        ScrollTrigger.refresh();
         gsap.ticker.add(tick);
         window.addEventListener("resize", onResize);
         window.addEventListener("pointermove", onMove);
@@ -1534,7 +1583,7 @@ export default function Skills({ active }: { active: boolean }) {
         name.removeEventListener("blur", onNameOut);
         settleRow(index, true);
       });
-      trigger?.kill();
+      stop?.();
       reel?.kill();
       film?.kill();
       gsap.killTweensOf([live, paint]);

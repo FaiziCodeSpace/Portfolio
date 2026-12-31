@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { act, bot as shared } from "@/lib/bot";
+import { act, bot as shared, petted, slap, stroke, tooMuch } from "@/lib/bot";
 
 type BotColour = "black" | "white";
 
@@ -53,6 +53,7 @@ uniform float uLean;
 uniform float uOpen;
 uniform float uHappy;
 uniform vec2 uLook;
+uniform vec2 uBlush;
 out vec4 outColor;
 
 float hash(vec2 p) {
@@ -140,14 +141,17 @@ void main() {
   float arc = max(abs(length(e - vec2(0.0, 0.05)) - 0.115) - 0.042, e.y - 0.05);
   vec2 r = abs(e);
   float cross = max(abs(r.x - r.y) * 0.707 - 0.036, max(r.x, r.y) - 0.13);
-  float eye = cover(uHappy > 1.5 ? cross : uHappy > 0.5 ? arc : pill);
+  float flinch = max(abs(abs(e.y) - (e.x + 0.09) * 0.75) * 0.8 - 0.036, max(abs(e.y) - 0.13, abs(e.x) - 0.12));
+  float glare = max(rbox(e, vec2(0.1, 0.12), 0.05), (-0.05 - e.x * 0.95 - e.y) * 0.72);
+  float eye = cover(uHappy > 3.5 ? glare : uHappy > 2.5 ? flinch : uHappy > 1.5 ? cross : uHappy > 0.5 ? arc : pill);
 
   float builtHere = max(uBuilt, smoothstep(0.0, 0.012, uSort - cell.g));
   float forming = shape * (1.0 - face) + face * eye;
   float level = mix(forming, shape, uBotMix) * builtHere;
   float shade = clamp(0.62 - p.y * 0.4, 0.0, 1.0);
   vec3 warm = mix(uAccent * 0.86, min(uAccent * 1.06 + 0.03, vec3(1.0)), shade);
-  vec3 dressed = mix(mix(uBody, uAccent, face), vec3(0.047, 0.043, 0.039), eye * face);
+  float cheek = cover(length(vec2(p.x - uBlush.x * 0.41, (p.y - 0.13) * 1.15)) - 0.125) * uBlush.y;
+  vec3 dressed = mix(mix(uBody, mix(uAccent, vec3(0.9, 0.3, 0.2), cheek), face), vec3(0.047, 0.043, 0.039), eye * face);
   vec3 botColor = mix(warm, dressed, uBotMix);
   float botMask = boxMask(edge, level) * inBox * smoothstep(0.0, 0.35, level);
 
@@ -238,8 +242,9 @@ export default function BotLoader({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const callbacks = useRef({ onReveal, onComplete });
-  const actions = useRef({ pick: (_colour: BotColour) => {}, swap: () => {}, hold: () => {} });
-  const poke = useRef({ way: 0, x: 0, turns: 0, since: 0, giggled: 0, taps: [] as number[] });
+  const actions = useRef({ pick: (_colour: BotColour) => {}, hold: () => {} });
+  const known = useRef(false);
+  const rubbed = useRef(0);
   const [stage, setStage] = useState<"loading" | "asking" | "leaving" | "settled">("loading");
   const [hint, setHint] = useState(false);
 
@@ -252,7 +257,7 @@ export default function BotLoader({
       const place = (event as CustomEvent<string>).detail;
       if (rootRef.current) rootRef.current.dataset.place = place;
       shared.place = place;
-      if (place === "stage") setHint(false);
+      if (place === "stage" || place === "talk") setHint(false);
     };
     window.addEventListener("bot:place", onPlace);
     return () => window.removeEventListener("bot:place", onPlace);
@@ -377,7 +382,7 @@ export default function BotLoader({
     };
 
     const anim = { intro: 0, pace: 0, infect: 0, pointer: 0 };
-    const bot = { x: 0, y: 0, unit: 1, hop: 0, mix: 0, squash: 0, open: 0, happy: 0, lean: 0, lookX: 0, lookY: 0, twang: 0, sway: 0 };
+    const bot = { x: 0, y: 0, unit: 1, hop: 0, mix: 0, squash: 0, open: 0, happy: 0, lean: 0, lookX: 0, lookY: 0, twang: 0, sway: 0, kick: 0, side: 0, blush: 0, pet: 0, away: 0 };
     let asleep = false;
     const body = bodyRgb();
     const pointer = { x: 0, y: 0, push: 0, seen: false };
@@ -700,30 +705,39 @@ export default function BotLoader({
       colour = colour === "black" ? "white" : "black";
       remember();
       applyTheme();
-      setHint(false);
       gsap.to(body, { ...bodyRgb(), duration: reduced ? 0 : 0.35, ease: "sine.inOut", overwrite: true });
       if (reduced) return;
       asleep = false;
       gsap.killTweensOf(bot);
-      Object.assign(bot, { open: 1, happy: 1, twang: 0, sway: 0 });
+      Object.assign(bot, { open: 1, happy: 1, twang: 0, sway: 0, kick: 0, pet: 0, blush: 0, away: 0 });
       timelines.push(hop(5).set(bot, { happy: 0 }, 0.75));
+    };
+
+    const onSwap = () => {
+      swap();
+      act("swap");
     };
 
     const cheer = () => {
       if (!settled || reduced) return;
       gsap.killTweensOf(bot);
       asleep = false;
-      Object.assign(bot, corner(), { open: 1, happy: 1, twang: 0, sway: 0 });
+      Object.assign(bot, corner(), { open: 1, happy: 1, twang: 0, sway: 0, kick: 0, pet: 0, blush: 0, away: 0 });
       timelines.push(hop(6).set(bot, { happy: 0 }, 1.6));
     };
 
     const onAct = (event: Event) => {
       if (!settled || reduced) return;
       const kind = (event as CustomEvent<string>).detail;
-      if (!["giggle", "ears", "twang", "dizzy", "sleep", "wake", "back"].includes(kind)) return;
+      if (kind === "petend") {
+        gsap.to(bot, { pet: 0, duration: 0.3, overwrite: "auto" });
+        gsap.set(bot, { happy: 0, delay: 0.5 });
+        return;
+      }
+      if (!["giggle", "ears", "twang", "dizzy", "sleep", "wake", "back", "pet", "love", "forgive", "slap-left", "slap-right", "boop", "angry", "grump"].includes(kind)) return;
       asleep = kind === "sleep";
       gsap.killTweensOf(bot);
-      Object.assign(bot, corner(), { hop: 0, squash: 0, happy: 0, twang: 0, sway: 0, open: asleep ? bot.open : 1 });
+      Object.assign(bot, corner(), { kick: 0, pet: 0, blush: 0, away: 0, hop: 0, squash: 0, happy: 0, twang: 0, sway: 0, open: asleep ? bot.open : 1 });
       const line = gsap.timeline();
       timelines.push(line);
       if (kind === "sleep") line.to(bot, { open: 0, duration: 0.6, ease: "sine.inOut" });
@@ -731,6 +745,22 @@ export default function BotLoader({
       if (kind === "back") line.set(bot, { happy: 1 }).add(hop(7), 0).set(bot, { happy: 0 }, 1.8);
       if (kind === "giggle") line.set(bot, { happy: 1 }).to(bot, { keyframes: { squash: [0, 0.12, -0.05, 0.12, -0.05, 0.1, -0.03, 0] }, duration: 0.75, ease: "none" }, 0).set(bot, { happy: 0 }, 1.5);
       if (kind === "ears") line.to(bot, { open: 1.3, duration: 0.1 }).to(bot, { keyframes: { squash: [0, -0.07, 0] }, duration: 0.35, ease: "sine.inOut" }, 0).to(bot, { open: 1, duration: 0.2 }, 0.9);
+      if (kind === "pet" || kind === "love") line.set(bot, { happy: 1 }).to(bot, { pet: 1, duration: 0.25 }, 0);
+      if (kind === "forgive") line.set(bot, { happy: 1 }).add(hop(5), 0).to(bot, { pet: 1, duration: 0.25 }, 0.6);
+      if (kind.startsWith("slap")) {
+        const side = kind === "slap-right" ? 1 : -1;
+        line
+          .set(bot, { happy: 3, side, blush: 1 })
+          .to(bot, { kick: -side * 4, squash: 0.12, duration: 0.07, ease: "power3.out" }, 0)
+          .to(bot, { kick: 0, squash: 0, duration: 1.1, ease: "elastic.out(1, 0.32)" }, 0.13)
+          .fromTo(bot, { twang: 0.9 }, { twang: 0, duration: 1.1, ease: "power2.out" }, 0.02)
+          .set(bot, { happy: 0, open: 1.3 }, 0.95)
+          .to(bot, { open: 1, duration: 0.3 }, 1.7)
+          .to(bot, { blush: 0, duration: 1.6 }, 2.6);
+      }
+      if (kind === "boop") line.set(bot, { happy: 3 }).to(bot, { keyframes: { squash: [0, 0.16, -0.06, 0] }, duration: 0.4, ease: "none" }, 0).set(bot, { happy: 1 }, 0.45).set(bot, { happy: 0 }, 1.5);
+      if (kind === "angry") line.set(bot, { happy: 4 }).to(bot, { keyframes: { squash: [0, 0.12, -0.04, 0.1, -0.03, 0] }, duration: 0.5, ease: "none" }, 0).to(bot, { away: 1, duration: 0.3 }, 1.2).to(bot, { away: 0, duration: 0.3 }, 5).set(bot, { happy: 0 }, 8.6);
+      if (kind === "grump") line.set(bot, { happy: 4 }).to(bot, { keyframes: { kick: [0, 1.5, -1.5, 1.2, -0.8, 0] }, duration: 0.5, ease: "none" }, 0).set(bot, { happy: 0 }, 6);
       if (kind === "twang") line.fromTo(bot, { twang: 1 }, { twang: 0, duration: 1.5, ease: "power2.out" }).fromTo(bot, { open: 1.35 }, { open: 1, duration: 0.25 }, 0.7);
       if (kind === "dizzy") line.set(bot, { happy: 2 }).fromTo(bot, { sway: 1 }, { sway: 0, duration: 2.6, ease: "power1.in" }, 0).set(bot, { happy: 0 }, 2.5);
     };
@@ -742,7 +772,6 @@ export default function BotLoader({
         remember();
         pick(choice);
       },
-      swap,
       hold: () => {
         autoPick?.kill();
       },
@@ -780,7 +809,7 @@ export default function BotLoader({
       const dy = pointer.y - botY;
       const span = Math.max(1, Math.hypot(dx, dy));
       const pull = pointer.seen && built && !asleep ? Math.min(1, span / (260 * dpr)) : 0;
-      bot.lookX += ((dx / span) * pull * 0.13 - bot.lookX) * ease;
+      bot.lookX += (((dx / span) * pull * (1 - bot.away) - bot.away) * 0.13 - bot.lookX) * ease;
       bot.lookY += ((dy / span) * pull * 0.07 - bot.lookY) * ease;
       const speed = dt > 0 ? (bot.x - lastX) / dt : 0;
       lastX = bot.x;
@@ -818,14 +847,15 @@ export default function BotLoader({
       gl.uniform3f(quad.at("uBody"), body.r, body.g, body.b);
       const [br, bg, bb] = [0, 1, 2].map((i) => shades.black[i] + shades.white[i]);
       gl.uniform3f(quad.at("uBack"), br - body.r, bg - body.g, bb - body.b);
-      gl.uniform2f(quad.at("uBotPos"), bot.x + Math.sin(time * 7) * bot.sway * 1.6, bot.y - bot.hop);
+      gl.uniform2f(quad.at("uBotPos"), bot.x + bot.kick + Math.max(-1, Math.min(1, dx / Math.max(1, bot.unit * cell))) * bot.pet * 1.1 + Math.sin(time * 7) * bot.sway * 1.6, bot.y - bot.hop);
       gl.uniform1f(quad.at("uBotUnit"), bot.unit);
       gl.uniform1f(quad.at("uBotMix"), bot.mix);
-      gl.uniform1f(quad.at("uSquash"), bot.squash + (asleep ? Math.sin(time * 2) * 0.035 : 0));
+      gl.uniform1f(quad.at("uSquash"), bot.squash + (0.05 + Math.sin(time * 11) * 0.035) * bot.pet + (asleep ? Math.sin(time * 2) * 0.035 : 0));
       gl.uniform1f(quad.at("uLean"), bot.lean + Math.sin(time * 34) * bot.twang * 0.85 + Math.sin(time * 7) * bot.sway * 0.9);
       gl.uniform1f(quad.at("uOpen"), bot.open);
       gl.uniform1f(quad.at("uHappy"), bot.happy);
       gl.uniform2f(quad.at("uLook"), bot.lookX, bot.lookY);
+      gl.uniform2f(quad.at("uBlush"), bot.side, bot.blush);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
 
       if (!started && !reduced && !returning) {
@@ -852,6 +882,7 @@ export default function BotLoader({
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("bot:cheer", cheer);
     window.addEventListener("bot:act", onAct);
+    window.addEventListener("bot:swap", onSwap);
     const intro = gsap.to(anim, { intro: 1, duration: 0.8, ease: "sine.out" });
     const instant = reduced || returning;
     const pacing = gsap.to(anim, { pace: 1, duration: instant ? 0.01 : minDuration, delay: instant ? 0 : 0.35, ease: "sine.inOut" });
@@ -865,6 +896,7 @@ export default function BotLoader({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("bot:cheer", cheer);
       window.removeEventListener("bot:act", onAct);
+      window.removeEventListener("bot:swap", onSwap);
       intro.kill();
       pacing.kill();
       autoPick?.kill();
@@ -881,45 +913,37 @@ export default function BotLoader({
     };
   }, [black, white, accent, box, gap, minDuration, autoPickAfter]);
 
-  const zoneOf = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const spotOf = (event: React.MouseEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width;
-    const y = (event.clientY - rect.top) / rect.height;
-    if (y < 0.24) return "twang";
-    if (y > 0.8) return "giggle";
-    return x < 0.13 || x > 0.87 ? "ears" : "swap";
+    return { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height };
   };
 
   const tap = (event: React.MouseEvent<HTMLButtonElement>) => {
-    const now = performance.now();
-    const zone = event.detail === 0 ? "swap" : zoneOf(event);
-    poke.current.taps = poke.current.taps.filter((time) => now - time < 2600).concat(now);
-    if (poke.current.taps.length > 5) {
-      poke.current.taps = [];
-      act("dizzy");
+    if (event.detail === 0) {
+      act("pet");
+      window.setTimeout(() => act("petend"), 1400);
       return;
     }
-    if (zone === "swap") actions.current.swap();
-    act(zone);
+    if (performance.now() - rubbed.current < 500) return;
+    if (tooMuch()) return;
+    const { x, y } = spotOf(event);
+    if (y < 0.24) act("twang");
+    else if (y > 0.8) act("giggle");
+    else if (x < 0.1 || x > 0.9) act("ears");
+    else if (Math.abs(x - 0.5) < 0.09) act("boop");
+    else slap(x < 0.5 ? "left" : "right");
   };
 
   const pet = (event: React.PointerEvent<HTMLButtonElement>) => {
-    if (event.pointerType !== "mouse") return;
-    setHint(zoneOf(event) === "swap");
-    const state = poke.current;
-    const step = event.clientX - state.x;
-    if (Math.abs(step) < 7) return;
-    state.x = event.clientX;
-    const now = performance.now();
-    if (now - state.since > 1300) Object.assign(state, { since: now, turns: 0 });
-    if (Math.sign(step) !== state.way) {
-      state.way = Math.sign(step);
-      state.turns++;
+    const { x, y } = spotOf(event);
+    const onHead = y > 0.2 && y < 0.56 && x > 0.06 && x < 0.94;
+    event.currentTarget.style.cursor = onHead ? "grab" : "pointer";
+    if (onHead) stroke(event.clientX);
+    if (petted()) {
+      known.current = true;
+      if (event.pointerType !== "mouse") rubbed.current = performance.now();
     }
-    if (state.turns > 4 && now - state.giggled > 3200) {
-      Object.assign(state, { giggled: now, turns: 0 });
-      act("giggle");
-    }
+    setHint(onHead && !known.current && event.pointerType === "mouse");
   };
 
   return (
@@ -977,6 +1001,8 @@ export default function BotLoader({
           background: transparent;
           cursor: pointer;
           pointer-events: auto;
+          touch-action: pan-y;
+          -webkit-tap-highlight-color: transparent;
         }
         .bot-hint {
           position: absolute;
@@ -993,7 +1019,9 @@ export default function BotLoader({
           animation: bot-in 0.3s cubic-bezier(0.215, 0.61, 0.355, 1) both;
         }
         [data-loader="settled"][data-place="stage"] > canvas,
+        [data-loader="settled"][data-place="talk"] > canvas,
         [data-loader="settled"][data-place="deep"] > canvas { visibility: hidden; }
+        [data-loader="settled"][data-place="talk"] .bot-tap,
         [data-loader="settled"][data-place="stage"] .bot-tap { display: none; }
         .bot-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         @keyframes bot-in { from { opacity: 0; translate: 0 8px; } }
@@ -1047,13 +1075,13 @@ export default function BotLoader({
             </div>
           </div>
         )}
-        {stage === "settled" && hint && <p className="bot-hint">Click to swap colours</p>}
+        {stage === "settled" && hint && <p className="bot-hint">Rub my head</p>}
       </div>
       {stage === "settled" && (
         <button
           type="button"
           className="bot-tap"
-          aria-label="Swap the site colours"
+          aria-label="Pet the bot"
           onClick={tap}
           onPointerMove={pet}
           onPointerLeave={() => setHint(false)}

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import BotLoader from "@/components/BotLoader";
 import BotVoice from "@/components/BotVoice";
+import Contact from "@/components/Contact";
 import Hero from "@/components/Hero";
 import Navbar from "@/components/Navbar";
 import Skills from "@/components/Skills";
@@ -36,12 +37,7 @@ export default function Home() {
         <Think />
         <Work revealed={revealed} />
         <Skills active={settled} />
-        <section id="contact" className="stub">
-          <h2>Let&rsquo;s talk</h2>
-          <button type="button" className="button" onClick={replay}>
-            Replay intro
-          </button>
-        </section>
+        <Contact active={settled} onReplay={replay} />
       </main>
     </>
   );

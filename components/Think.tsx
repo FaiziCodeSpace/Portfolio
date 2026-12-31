@@ -2,8 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { bot } from "@/lib/bot";
+import { follow } from "@/lib/film";
 
 const FACE = "Anybody Variable";
 const CARDS = [
@@ -55,10 +55,9 @@ export default function Think() {
     const section = sectionRef.current;
     const stage = stageRef.current;
     if (!section || !stage || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    gsap.registerPlugin(ScrollTrigger);
-    ScrollTrigger.config({ ignoreMobileResize: true });
     section.dataset.live = "true";
     let context: gsap.Context | null = null;
+    let stop: (() => void) | null = null;
     let disposed = false;
     let width = 0;
     let height = 0;
@@ -88,6 +87,7 @@ export default function Think() {
     };
 
     const compose = () => {
+      stop?.();
       context?.revert();
       width = stage.clientWidth;
       height = stage.clientHeight;
@@ -433,6 +433,7 @@ export default function Think() {
         let mood = "";
         let drawn = false;
         let cheered = 0;
+        let visible = false;
         film.eventCallback("onUpdate", () => {
           const now = film.time();
           bot.think = now;
@@ -440,23 +441,19 @@ export default function Think() {
           else if (now <= 2.5 && pop.enter === 0 && drawn) drawPop();
           drawn = now > 2.5 && now < 6.4;
           const next = now > 11.75 && now < 15 ? "amber" : now >= 15 && now < 35.12 ? "dark" : now >= 35.12 ? "amber" : "";
-          if (next !== mood) {
-            mood = next;
-            tone(next);
-          }
+          mood = next;
           const passed = cheers.filter((beat) => now > beat).length;
-          if (passed > cheered) window.dispatchEvent(new Event("bot:cheer"));
+          if (passed > cheered && visible) window.dispatchEvent(new Event("bot:cheer"));
           cheered = passed;
         });
-        ScrollTrigger.create({
-          animation: film,
-          trigger: section,
-          start: "top top",
-          end: "bottom bottom",
-          scrub: 0.55,
-          onLeave: () => window.setTimeout(() => !disposed && window.scrollY > section.offsetTop + section.offsetHeight - height && tone(""), 700),
-          onLeaveBack: () => window.setTimeout(() => !disposed && window.scrollY < section.offsetTop && tone(""), 700),
-          onEnterBack: () => tone(mood),
+        let shown = "";
+        section.dataset.enter = "0.055";
+        stop = follow(film, section, (seen) => {
+          visible = seen;
+          const next = seen ? mood : "";
+          if (next === shown) return;
+          if (next || page.dataset.tone === shown) tone(next);
+          shown = next;
         });
       }, stage);
     };
@@ -467,7 +464,6 @@ export default function Think() {
       timer = window.setTimeout(() => {
         if (stage.clientWidth === width && Math.abs(stage.clientHeight - height) < 120) return;
         compose();
-        ScrollTrigger.refresh();
       }, 180);
     };
 
@@ -490,6 +486,7 @@ export default function Think() {
       disposed = true;
       window.clearTimeout(timer);
       window.removeEventListener("resize", onResize);
+      stop?.();
       context?.revert();
       tone("");
       delete section.dataset.live;
