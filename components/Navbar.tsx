@@ -2,11 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
+import Logo from "@/components/Logo";
 
 const LINKS = [
   { id: "process", label: "How I think" },
   { id: "work", label: "Work" },
   { id: "skills", label: "Skills" },
+  { id: "projects", label: "Projects" },
 ];
 
 export default function Navbar({ revealed }: { revealed: boolean }) {
@@ -20,6 +22,7 @@ export default function Navbar({ revealed }: { revealed: boolean }) {
   const [hovered, setHovered] = useState("");
   const [open, setOpen] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [over, setOver] = useState("");
 
   useEffect(() => {
     try {
@@ -64,7 +67,19 @@ export default function Navbar({ revealed }: { revealed: boolean }) {
       const section = document.getElementById(id);
       if (section) observer.observe(section);
     });
-    return () => observer.disconnect();
+    const work = document.getElementById("work");
+    const look = () => {
+      const rect = work?.getBoundingClientRect();
+      setOver(rect && rect.top <= 48 && rect.bottom > 48 ? "work" : "");
+    };
+    look();
+    window.addEventListener("scroll", look, { passive: true });
+    window.addEventListener("resize", look);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", look);
+      window.removeEventListener("resize", look);
+    };
   }, []);
 
   useEffect(() => {
@@ -119,7 +134,7 @@ export default function Navbar({ revealed }: { revealed: boolean }) {
   };
 
   return (
-    <header ref={navRef} className="nav" inert={!revealed}>
+    <header ref={navRef} className="nav" data-over={over} inert={!revealed}>
       <div
         ref={barRef}
         className="glass nav-bar"
@@ -127,7 +142,7 @@ export default function Navbar({ revealed }: { revealed: boolean }) {
         onPointerLeave={() => barRef.current?.style.setProperty("--sheen", "0")}
       >
         <a href="#top" className="nav-name" aria-label="Faizi, back to top">
-          Faizi
+          <Logo />
         </a>
         <nav aria-label="Main">
           <div ref={linksRef} className="nav-links" onPointerLeave={() => setHovered("")}>

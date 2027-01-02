@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { act, bot as shared, stroke } from "@/lib/bot";
 import { follow } from "@/lib/film";
+import { dress } from "@/lib/hats";
+import { steadyHeight } from "@/lib/view";
 
 const FACE = "Anybody Variable";
 const LENGTH = 26;
@@ -74,7 +76,7 @@ void main() {
   float headY = uShape.w;
   vec2 p = aPos.xy / unit;
 
-  float grow = clamp(uMode.x * 1.75 - aInfo.w * 0.4 - length(p) * 0.25, 0.0, 1.0);
+  float grow = clamp(uMode.x * 1.75 - aInfo.w * 0.4 - min(length(p), 1.4) * 0.25, 0.0, 1.0);
   float push = grow * grow * (3.0 - 2.0 * grow);
   float size = aPos.w * mix(smoothstep(0.0, 0.35, push), 1.0, aInfo.z);
   vec3 part = aCube * uBox * size;
@@ -206,7 +208,7 @@ in vec3 vColor;
 out vec4 outColor;
 void main() { outColor = vec4(vColor, 1.0); }`;
 
-type Shape = { hw: number; hh: number; hr: number; grow: number; bw: number; bh: number };
+type Shape = { hw: number; hh: number; hr: number; grow: number; bw: number; bh: number; hat?: number; size?: number };
 type Model = { array: WebGLVertexArrayObject; buffer: WebGLBuffer; front: number; total: number; unit: number; key: string; shape: Shape };
 type Look = { x: number; y: number; cell: number; hop?: number; yaw?: number; pitch?: number; roll?: number; persp?: number; squash?: number; lean?: number; depth?: number; light?: number; wire?: number; alpha?: number; open?: number; happy?: number; lookX?: number; lookY?: number; face?: number; side?: number; blush?: number };
 
@@ -340,12 +342,15 @@ export default function Skills({ active }: { active: boolean }) {
     };
 
     const sculpt = (item: Model, shape: Shape, full: boolean) => {
-      const key = `${shape.hw.toFixed(3)} ${shape.hh.toFixed(3)} ${shape.hr.toFixed(3)} ${shape.grow.toFixed(3)} ${shape.bw.toFixed(3)} ${shape.bh.toFixed(3)} ${full}`;
+      const key = `${shape.hw.toFixed(3)} ${shape.hh.toFixed(3)} ${shape.hr.toFixed(3)} ${shape.grow.toFixed(3)} ${shape.bw.toFixed(3)} ${shape.bh.toFixed(3)} ${shape.hat ?? 0} ${(shape.size ?? 0).toFixed(1)} ${full}`;
       if (key === item.key) return;
       item.key = key;
       item.shape = { ...shape };
       const { hw, hh } = shape;
       const unit = item.unit;
+      const hat = shape.hat ?? 0;
+      const size0 = hat ? Number((shape.size ?? 0).toFixed(1)) : 0;
+      const ball = hat === 1 && size0 > 0 ? 9 : 0;
       const hr = Math.min(shape.hr, hw, hh);
       const tw = 0.42 + 0.53 * shape.grow + shape.bw;
       const th = 0.2 + 0.42 * shape.grow + shape.bh;
@@ -355,18 +360,19 @@ export default function Skills({ active }: { active: boolean }) {
       const front2 = (x: number, y: number) =>
         Math.max(
           cover(Math.min(flat(x, y + 0.02, hw, hh, hr), flat(x, y - ty, tw, th, tr))),
-          cover(Math.min(flat(Math.abs(x) - hw - 0.09, y + 0.02, 0.1, 0.2, 0.07), flat(x, y + hh + 0.16, 0.045, 0.2, 0.02), Math.hypot(x, y + hh + 0.4) - 0.115)),
+          cover(Math.min(flat(Math.abs(x) - hw - 0.09, y + 0.02, 0.1, 0.2, 0.07), flat(x, y + hh + 0.16, 0.045, 0.2, 0.02), Math.hypot(x, y + hh + 0.4) - 0.115 + ball)),
         );
+      const worn = (x: number, y: number, z: number) => (size0 > 0 && y < -hh + 0.24 ? dress(hat, size0, x, y, z, hw, hh) : 0);
       const inside = (x: number, y: number, z: number) =>
         Math.min(
           solid(x, y + 0.02, z, hw, hh, 0.52, Math.min(hr, 0.5)),
           solid(x, y - ty, z, tw, th, 0.3 + shape.grow * 0.08, tr),
           solid(Math.abs(x) - hw - 0.09, y + 0.02, z, 0.1, 0.2, 0.2, 0.07),
           solid(x, y + hh + 0.16, z, 0.05, 0.2, 0.05, 0.02),
-          Math.hypot(x, y + hh + 0.4, z) - 0.13,
-        ) < 0;
+          Math.hypot(x, y + hh + 0.4, z) - 0.13 + ball,
+        ) < 0 || worn(x, y, z) > 0;
       const reach = Math.ceil((Math.max(hw + 0.2, tw) + 0.04) * unit);
-      const top = -Math.ceil((hh + 0.56) * unit);
+      const top = -Math.ceil((hh + 0.56 + (size0 > 0 ? 0.26 : 0)) * unit);
       const low = Math.ceil((footOf(shape) + 0.04) * unit);
       const deep = Math.ceil(0.56 * unit);
       const frontList: number[] = [];
@@ -376,7 +382,7 @@ export default function Skills({ active }: { active: boolean }) {
       const thick = deep * 2 + 2;
       const filled = new Uint8Array(wide * tall * thick);
       const slot = (i: number, j: number, k: number) => ((k + deep + 1) * tall + (j - top + 1)) * wide + (i + reach + 1);
-      for (let j = top; j < low; j++) {
+      for (let j = top; j < low && full; j++) {
         for (let i = -reach; i < reach; i++) {
           for (let k = -deep; k < deep; k++) if (inside((i + 0.5) / unit, (j + 0.5) / unit, (k + 0.5) / unit)) filled[slot(i, j, k)] = 1;
         }
@@ -385,20 +391,25 @@ export default function Skills({ active }: { active: boolean }) {
         for (let i = -reach; i < reach; i++) {
           const x = (i + 0.5) / unit;
           const y = (j + 0.5) / unit;
-          const size = front2(x, y);
-          if (size < 0.04) continue;
+          let size = front2(x, y);
+          const high = size0 > 0 && y < -hh + 0.24;
+          if (size < 0.04 && !high) continue;
           let first = deep - 1;
-          while (first >= -deep && !filled[slot(i, j, first)]) first--;
+          while (first >= -deep && !(full ? filled[slot(i, j, first)] : inside(x, y, (first + 0.5) / unit))) first--;
+          const wear = high && first >= -deep ? worn(x, y, (first + 0.5) / unit) : 0;
+          if (wear) size = 1;
+          if (size < 0.04) continue;
           const none = first < -deep;
           const face = cover(flat(x, y + 0.02, hw - 0.18, hh - 0.17, Math.min(0.2, hr + 0.02, hh - 0.17)));
-          frontList.push(i + 0.5, j + 0.5, none ? 0 : first + 0.5, size, face, 0, 1, Math.random());
+          frontList.push(i + 0.5, j + 0.5, none ? 0 : first + 0.5, size, wear ? 0 : face, wear === 2 ? 1 : 0, 1, Math.random());
           if (!full || none) continue;
           for (let k = -deep; k < first; k++) {
             if (!filled[slot(i, j, k)]) continue;
             const open = !filled[slot(i, j, k - 1)] || !filled[slot(i, j, k + 1)] || !filled[slot(i - 1, j, k)] || !filled[slot(i + 1, j, k)] || !filled[slot(i, j - 1, k)] || !filled[slot(i, j + 1, k)];
             if (!open) continue;
             const mark = !filled[slot(i, j, k - 1)] && BACK[j + 3]?.[3 - i] === "#";
-            backList.push(i + 0.5, j + 0.5, k + 0.5, 1, 0, mark ? 1 : 0, 0, Math.random());
+            const orange = mark || (high && worn(x, y, (k + 0.5) / unit) === 2);
+            backList.push(i + 0.5, j + 0.5, k + 0.5, 1, 0, orange ? 1 : 0, 0, Math.random());
           }
         }
       }
@@ -427,7 +438,7 @@ export default function Skills({ active }: { active: boolean }) {
     const zero = () => ({ x: 0, y: 0, cell: 6, hop: 0, squash: 0, yaw: 0, pitch: 0, persp: 0, depth: 0, light: 0, wire: 0, hw: 0.78, hh: 0.5, hr: 0.3, grow: 0, lit: 0.5, list: 0, act: 0, sleep: 0, crew: 0, pose: 0, floor: 0, free: 0, curX: 0, curY: 0, grab: 0, nudge: 0 });
     let s = zero();
     const mine = { touched: false, hw: 0.78, hh: 0.5, hr: 0.3, face: 0 };
-    const live = { open: 1, happy: 0, lookX: 0, lookY: 0, lean: 0, hop: 0, squash: 0, spin: 0, turn: 0, flip: 0, munch: 0, twang: 0, sway: 0, nap: 0, kick: 0, side: 0, blush: 0, pet: 0, tilt: 0 };
+    const live = { open: 1, happy: 0, lookX: 0, lookY: 0, lean: 0, hop: 0, squash: 0, spin: 0, turn: 0, munch: 0, twang: 0, sway: 0, nap: 0, kick: 0, side: 0, blush: 0, pet: 0, tilt: 0 };
     const pointer = { x: 0, y: 0, seen: false, over: 0 };
     const motion = { clock: 0, held: false };
     const drag = { on: false, x: 0, y: 0, last: 0, moved: 0, spun: 0 };
@@ -807,33 +818,18 @@ export default function Skills({ active }: { active: boolean }) {
 
     const compose = () => {
       width = front.clientWidth;
-      height = front.clientHeight;
+      height = steadyHeight();
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       const W = width;
       const H = height;
       const tiny = small();
-      const wide = Math.round(window.innerWidth * dpr);
-      const high = Math.round(window.innerHeight * dpr);
-      const boxPx = Math.max(3, Math.round(5 * dpr));
-      const gapPx = Math.max(1, Math.round(dpr));
-      const step = boxPx + gapPx;
-      const cols = Math.ceil(wide / step);
-      const rows = Math.ceil(high / step);
-      const unit = cols < 110 ? 11 : 15;
-      const offX = Math.floor((wide - cols * step + gapPx) / 2);
-      const offY = Math.floor((high - rows * step + gapPx) / 2);
+      lay.corner = shared.corner;
+      const unit = lay.corner.unit;
       if (hero.unit !== unit) {
         gl.deleteBuffer(hero.buffer);
         gl.deleteVertexArray(hero.array);
         hero = model(unit);
       }
-      const cell = step / dpr;
-      lay.corner = {
-        x: (offX + Math.round(cols - unit - 4) * step - gapPx / 2) / dpr,
-        y: (offY + Math.round(rows - unit * 0.95 - 5) * step - gapPx / 2) / dpr + 0.95 * unit * cell,
-        cell,
-        unit,
-      };
 
       lay.edge = tiny ? 20 : clamp(20, 72, W * 0.044);
       lay.listTop = tiny ? (unit === 11 ? 92 : 102) : 108;
@@ -1011,7 +1007,7 @@ export default function Skills({ active }: { active: boolean }) {
       show(4, 22.3, 25);
       line.to(s, { free: 1, duration: 0.2 }, 22.6).to(s, { free: 0, duration: 0.6 }, 24.95);
       leap(25, 0.85, H * 0.2, { x: lay.corner.x, y: lay.corner.y, cell: lay.corner.cell });
-      line.to(s, { yaw: -full - 0.32, pitch: 0.16, persp: 0.0006, duration: 0.85 }, 25);
+      line.to(s, { yaw: -full, pitch: 0, persp: 0, duration: 0.7 }, 25).to(s, { depth: 0, light: 0, duration: 0.55, ease: "power2.in" }, 25.15);
       line.to({}, { duration: 0.01 }, LENGTH - 0.01);
 
       film = line;
@@ -1034,7 +1030,7 @@ export default function Skills({ active }: { active: boolean }) {
         .timeline({ paused: true })
         .to(s, { lit: 5, duration: LEAD - 0.7, ease: "none" }, 0)
         .add(line, LEAD);
-      stop = follow(reel, section);
+      stop = follow(reel, section, front);
       mailing = false;
       clearMail();
     };
@@ -1058,9 +1054,13 @@ export default function Skills({ active }: { active: boolean }) {
       shared.skills = reel ? reel.time() : 0;
       const above = rect.top > height;
       const gone = rect.bottom <= 0;
-      setMode(above || (now <= 0.8 && !gone) ? "flat" : gone || now >= 25.86 ? (shared.talk.w > 0.002 ? "talk" : "deep") : "stage");
-      const talk = shared.talk;
-      const chat = gone || now >= 25.86 ? talk.w : 0;
+      setMode(above || (now <= 0.8 && !gone) ? "flat" : gone || now >= 25.86 ? (Math.max(shared.talk.w, shared.play.w) < 0.002 ? "deep" : shared.talk.w > shared.play.w ? "talk" : "play") : "stage");
+      const { talk: ask, play } = shared;
+      const both = Math.max(0, ask.w) + Math.max(0, play.w);
+      const part = both > 0 ? Math.max(0, ask.w) / both : 1;
+      const chat = gone || now >= 25.86 ? Math.min(1, both) : 0;
+      const between = (key: "x" | "y" | "u" | "hop" | "squash") => play[key] * (1 - part) + ask[key] * part;
+      const talk = { x: between("x"), y: between("y"), u: between("u"), hop: between("hop"), squash: between("squash"), bw: play.bw * play.k + ask.bw * ask.k, bh: play.bh * play.k + ask.bh * ask.k };
       const amber = now > 21.05 && rect.bottom > 60 && rect.top < 60;
       if (amber !== toned || (amber && page.dataset.tone !== "amber")) {
         toned = amber;
@@ -1075,10 +1075,7 @@ export default function Skills({ active }: { active: boolean }) {
       if (nowTheme !== theme) {
         theme = nowTheme;
         gsap.to(paint, { mix: theme, duration: 0.35, ease: "sine.inOut" });
-        if (mode === "deep") {
-          jump(0.8);
-          gsap.fromTo(live, { flip: 0 }, { flip: Math.PI * 2, duration: 0.75, ease: "power2.inOut", onComplete: () => void (live.flip = 0) });
-        }
+        if (mode === "deep") jump(0.8);
       }
 
       if (!gone) {
@@ -1150,14 +1147,14 @@ export default function Skills({ active }: { active: boolean }) {
         });
       }
 
-      const shape: Shape = { hw: s.hw, hh: s.hh, hr: s.hr, grow: s.grow, bw: chat > 0 ? talk.bw * talk.k : 0, bh: chat > 0 ? talk.bh * talk.k : 0 };
+      const shape: Shape = { hw: s.hw, hh: s.hh, hr: s.hr, grow: s.grow, bw: chat > 0 ? talk.bw : 0, bh: chat > 0 ? talk.bh : 0, hat: chat > 0 ? play.hat : 0, size: chat > 0 ? play.size : 0 };
       if (mine.touched) {
         const own = gone ? 1 : s.list;
         shape.hw += (mine.hw - shape.hw) * own;
         shape.hh += (mine.hh - shape.hh) * own;
         shape.hr += (mine.hr - shape.hr) * own;
       }
-      sculpt(hero, shape, (s.depth > 0 || gone) && (chat === 0 || talk.k === 0 || talk.k === 1));
+      sculpt(hero, shape, s.depth > 0 && !gone);
       Object.assign(shared.shape, { hw: shape.hw, hh: shape.hh, hr: shape.hr });
       shared.face = mine.face;
       const unit = hero.unit;
@@ -1167,7 +1164,7 @@ export default function Skills({ active }: { active: boolean }) {
       head.style.left = `${motion.clock * 100}%`;
 
       const look: Look & { hop: number } = { x: s.x, y: s.y, cell: s.cell, hop: s.hop, yaw: s.yaw, pitch: s.pitch, persp: s.persp, squash: s.squash, depth: s.depth, light: s.light, wire: s.wire, roll: 0 };
-      if (gone) Object.assign(look, { ...lay.corner, hop: 0, yaw: -0.32, pitch: 0.16, persp: 0.0006, squash: 0, depth: 1, light: 1, wire: 0 });
+      if (gone) Object.assign(look, { ...lay.corner, hop: 0, yaw: 0, pitch: 0, persp: 0, squash: 0, depth: 0, light: 0, wire: 0 });
       if (s.pose > 0 && !gone) {
         const p = s.pose;
         look.x += (pose.x - look.x) * p;
@@ -1188,9 +1185,6 @@ export default function Skills({ active }: { active: boolean }) {
         look.cell += (talk.u / unit - look.cell) * chat;
         look.hop += talk.hop;
         look.squash = look.squash! + talk.squash;
-        look.yaw = look.yaw! * (1 - chat);
-        look.pitch = look.pitch! + (0.11 - look.pitch!) * chat;
-        look.persp = look.persp! + (0.0004 - look.persp!) * chat;
       }
       const tall = look.cell * unit * 2;
       look.hop += live.hop * tall * 0.55;
@@ -1210,7 +1204,9 @@ export default function Skills({ active }: { active: boolean }) {
         live.turn = 0;
         live.spin = 0;
       }
-      look.yaw = look.yaw! + live.turn * (gone ? 0 : s.free) + live.flip + live.kick * (1 - chat);
+      const solid = gone ? 0 : s.depth;
+      look.yaw = look.yaw! + live.turn * (gone ? 0 : s.free) + live.kick * solid;
+      look.x += clamp(-0.85, 0.85, live.kick) * (1 - solid) * look.cell * unit * 0.16;
       live.tilt += (clamp(-1, 1, (pointer.x - look.x) / Math.max(1, look.cell * unit)) * live.pet - live.tilt) * (1 - Math.exp(-dt * 7));
       look.roll = look.roll! + live.tilt * 0.17 - live.kick * 0.22 + Math.sin(time * 7) * live.sway * 0.13;
       look.roll *= 1 - chat;
@@ -1227,10 +1223,7 @@ export default function Skills({ active }: { active: boolean }) {
       const speed = dt > 0 ? (look.x - lastX) / dt / Math.max(1, look.cell) : 0;
       lastX = look.x;
       live.lean += (Math.sin(time * 1.7) * 0.1 - clamp(-0.7, 0.7, speed * 0.008) - live.lean) * ease;
-      if (s.depth > 0.9 || gone) {
-        look.yaw += live.lookX * (2.6 - 2 * chat);
-        look.pitch = look.pitch! - live.lookY * (gone ? 2.4 : 0) * (1 - chat);
-      }
+      if (solid > 0.9) look.yaw += live.lookX * 2.6;
       if (time > blinkAt && live.nap < 0.1) {
         blinkAt = time + 2.5 + Math.random() * 3;
         gsap.to(live, { open: 0, duration: 0.07, yoyo: true, repeat: 1, ease: "sine.inOut" });
@@ -1267,6 +1260,7 @@ export default function Skills({ active }: { active: boolean }) {
       }
 
       if (mode === "flat") return;
+      if (chat > 0 && play.zoom === 1) return;
       if (mode === "deep" && gone) {
         const r = lay.corner.unit * lay.corner.cell;
         resizeView(Math.floor(lay.corner.x - r * 1.5), Math.floor(lay.corner.y - r * 3.1), Math.ceil(r * 3), Math.ceil(r * 3.4));
@@ -1524,7 +1518,7 @@ export default function Skills({ active }: { active: boolean }) {
           .to(live, { open: 1, duration: 0.3 }, 1.7);
       }
       if (kind === "boop") line.set(live, { happy: 3 }).to(live, { keyframes: { squash: [0, 0.16, -0.06, 0] }, duration: 0.4, ease: "none" }, 0).set(live, { happy: 1 }, 0.45).set(live, { happy: 0 }, 1.5);
-      if (kind === "angry") line.set(live, { happy: 4 }).to(live, { keyframes: { squash: [0, 0.12, -0.04, 0.1, -0.03, 0] }, duration: 0.5, ease: "none" }, 0).to(live, { kick: Math.PI, duration: 0.6, ease: "back.inOut(1.3)" }, 1.3).to(live, { kick: 0, duration: 0.6, ease: "back.inOut(1.3)" }, 4.6).set(live, { happy: 0 }, 8.6);
+      if (kind === "angry") line.set(live, { happy: 4 }).to(live, { keyframes: { squash: [0, 0.12, -0.04, 0.1, -0.03, 0] }, duration: 0.5, ease: "none" }, 0).to(live, { kick: () => (mode === "stage" && s.depth > 0.9 ? Math.PI : 0), duration: 0.6, ease: "back.inOut(1.3)" }, 1.3).to(live, { kick: 0, duration: 0.6, ease: "back.inOut(1.3)" }, 4.6).set(live, { happy: 0 }, 8.6);
       if (kind === "grump") line.set(live, { happy: 4 }).to(live, { keyframes: { kick: [0, 0.35, -0.35, 0.25, 0] }, duration: 0.55, ease: "none" }, 0).set(live, { happy: 0 }, 6);
       if (kind === "twang") line.fromTo(live, { twang: 1 }, { twang: 0, duration: 1.5, ease: "power2.out" }).fromTo(live, { open: 1.35 }, { open: 1, duration: 0.25 }, 0.7);
       if (kind === "dizzy") line.set(live, { happy: 2 }).fromTo(live, { sway: 1 }, { sway: 0, duration: 2.8, ease: "power1.in" }, 0).set(live, { happy: 0 }, 2.7);
@@ -1533,7 +1527,7 @@ export default function Skills({ active }: { active: boolean }) {
     const onResize = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (front.clientWidth === width && Math.abs(front.clientHeight - height) < 120) return;
+        if (front.clientWidth === width && Math.abs(steadyHeight() - height) < 2) return;
         compose();
       }, 200);
     };
@@ -1806,7 +1800,7 @@ export default function Skills({ active }: { active: boolean }) {
       </div>
 
       {SKILLS.map((skill, index) => (
-        <div key={skill.name} id={`skill-${index + 1}`} className="skill-stop" style={{ top: `calc((100% - 100svh) * ${(skill.stop + LEAD) / (LENGTH + LEAD)})` }} />
+        <div key={skill.name} id={`skill-${index + 1}`} className="skill-stop" style={{ top: `calc((100% - 100lvh) * ${(skill.stop + LEAD) / (LENGTH + LEAD)})` }} />
       ))}
     </section>
   );

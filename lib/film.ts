@@ -2,14 +2,14 @@ import gsap from "gsap";
 
 const PACE = 2.8;
 
-export const follow = (film: gsap.core.Timeline, section: HTMLElement, onFrame?: (seen: boolean) => void) => {
+export const follow = (film: gsap.core.Timeline, section: HTMLElement, stage: HTMLElement, onFrame?: (seen: boolean) => void) => {
   const length = film.duration();
   let fresh = true;
   section.dataset.pace = String(PACE / length);
 
   const tick = (_time: number, deltaMs: number) => {
     const rect = section.getBoundingClientRect();
-    const room = Math.max(1, rect.height - window.innerHeight);
+    const room = Math.max(1, rect.height - stage.offsetHeight);
     const goal = gsap.utils.clamp(0, 1, -rect.top / room) * length;
     const now = film.time();
     const gap = goal - now;

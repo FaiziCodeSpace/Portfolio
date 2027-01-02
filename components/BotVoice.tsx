@@ -62,6 +62,7 @@ const REPLIES: Record<string, string[]> = {
 };
 const HEART = [".##.##.", "#oo#oo#", "#ooooo#", "#ooooo#", ".#ooo#.", "..#o#..", "...#..."];
 const POW = ["#...#...#", ".#.....#.", ".........", "#.......#", ".........", ".#.....#.", "#...#...#"];
+const onStage = () => ["stage", "talk", "play"].includes(bot.place);
 const TITLES = ["Hey, come back!", "The bot misses you"];
 
 export default function BotVoice({ active }: { active: boolean }) {
@@ -147,6 +148,9 @@ export default function BotVoice({ active }: { active: boolean }) {
       open: () => [0, 1, 2].forEach((step) => note(320 + step * 150, 380 + step * 160, 0.07, step * 0.06, 0.34)),
       tick: () => note(980, 1240, 0.05, 0, 0.36),
       stamp: () => (note(170, 52, 0.12, 0, 0.9, "square"), note(1200, 300, 0.03, 0, 0.5, "square")),
+      plug: () => (note(190, 70, 0.09, 0, 0.8, "square"), note(1100, 500, 0.03, 0.01, 0.4, "square"), [523, 784, 1047].forEach((tone, step) => note(tone, tone * 1.01, 0.09, 0.2 + step * 0.08, 0.36))),
+      eject: () => note(240, 620, 0.12, 0, 0.45),
+      lift: () => note(520, 760, 0.06, 0, 0.32),
       sent: () => [523, 659, 784, 1047].forEach((tone, step) => note(tone, tone * 1.01, 0.13, step * 0.1, 0.4)),
       cheer: () => (note(740, 900, 0.07, 0, 0.34), note(990, 1180, 0.09, 0.08, 0.34)),
       depth: () => [0, 1, 2, 3, 4, 5, 6].forEach((step) => note(260 + step * 95, 300 + step * 110, 0.09, step * 0.07, 0.32)),
@@ -206,19 +210,23 @@ export default function BotVoice({ active }: { active: boolean }) {
       const W = document.documentElement.clientWidth;
       const H = window.innerHeight;
       const phone = narrow.matches;
-      const stage = bot.place === "stage" || bot.place === "talk";
-      const next = stage ? "stage" : phone || zone === "hero" || zone === "think" ? "left" : "above";
+      const stage = onStage();
+      const beside = bot.place === "play" && bot.play.wide;
+      const next = beside ? "left" : stage ? "stage" : phone || zone === "hero" || zone === "think" ? "left" : "above";
       if (next !== side || fresh) {
         side = next;
         box.dataset.side = next;
-        box.style.maxWidth = next === "left" ? `${Math.min(236, bot.left - 40)}px` : phone && bot.place === "talk" ? "calc(100vw - 28px)" : "";
+        box.style.maxWidth = beside ? `${Math.min(236, bot.play.x - bot.play.u * (bot.shape.hw + 0.3) - 60)}px` : next === "left" ? `${Math.min(236, bot.left - 40)}px` : phone && bot.place !== "stage" ? "calc(100vw - 28px)" : "";
         size.w = box.offsetWidth;
         size.h = box.offsetHeight;
       }
       const { w, h } = size;
       let x = 0;
       let y = 0;
-      if (next === "stage") {
+      if (beside) {
+        x = Math.max(12, bot.x - bot.unit * (bot.shape.hw + 0.3) - w - 20);
+        y = Math.max(88, bot.y + bot.unit * 0.62 - h / 2);
+      } else if (next === "stage") {
         x = Math.min(bot.x + bot.unit * 0.2, W - w - 14);
         y = Math.max(phone ? 84 : 88, bot.y - h - 24);
       } else if (next === "left") {
@@ -228,6 +236,8 @@ export default function BotVoice({ active }: { active: boolean }) {
         x = W - w - 20;
         y = bot.top - h - 24;
       }
+      const off = next === "stage" && bot.y + bot.unit * 0.7 < 84 ? "true" : "false";
+      if (box.dataset.off !== off) box.dataset.off = off;
       const spot = `${Math.round(x)} ${Math.round(y)}`;
       if (spot === size.spot) return;
       size.spot = spot;
@@ -236,14 +246,14 @@ export default function BotVoice({ active }: { active: boolean }) {
     };
 
     let zone = "";
-    const zones = ["top", "process", "work", "skills", "contact"].map((id) => ({ id, element: id === "top" ? document.querySelector<HTMLElement>(".hero") : document.getElementById(id) }));
+    const zones = ["top", "process", "work", "skills", "projects", "contact"].map((id) => ({ id, element: id === "top" ? document.querySelector<HTMLElement>(".hero") : document.getElementById(id) }));
     const findZone = () => {
       const middle = window.innerHeight * 0.5;
       const hit = zones.find(({ element }) => {
         const rect = element?.getBoundingClientRect();
         return rect && rect.top <= middle && rect.bottom > middle;
       });
-      return hit ? { top: "hero", process: "think", work: "work", skills: "skills", contact: "contact" }[hit.id]! : zone;
+      return hit ? { top: "hero", process: "think", work: "work", skills: "skills", projects: "projects", contact: "contact" }[hit.id]! : zone;
     };
 
     const used = new Set<string>();
@@ -293,7 +303,7 @@ export default function BotVoice({ active }: { active: boolean }) {
           if (zone === "think") cue("think", THINK, bot.think, () => bot.think);
           if (zone === "skills") cue("skills", SKILLS, bot.skills, () => bot.skills);
         }
-        if (!asleep && bot.place !== "stage" && bot.place !== "talk" && time - lastInput > 24 && gone && !queue.length) {
+        if (!asleep && !onStage() && time - lastInput > 24 && gone && !queue.length) {
           asleep = true;
           act("sleep");
           say("z z z", null);
@@ -342,7 +352,7 @@ export default function BotVoice({ active }: { active: boolean }) {
     };
 
     const headAt = () => {
-      if (bot.place === "stage" || bot.place === "talk") return { x: bot.x, y: bot.y, unit: bot.unit };
+      if (onStage()) return { x: bot.x, y: bot.y, unit: bot.unit };
       return { x: bot.left + bot.size / 2, y: bot.top + bot.size * 0.26, unit: bot.size / 2 };
     };
 
@@ -405,12 +415,12 @@ export default function BotVoice({ active }: { active: boolean }) {
     };
 
     const onTell = (event: Event) => {
-      const { texts, stay } = (event as CustomEvent<{ texts: string[]; stay: boolean }>).detail;
+      const { texts, stay, zone: home } = (event as CustomEvent<{ texts: string[]; stay: boolean; zone: string }>).detail;
       asked = stay ? texts[texts.length - 1] : "";
       queue = [];
       if (!gone) hush();
       nextAt = gsap.ticker.time + 0.12;
-      queue.push(...texts.map((text, index) => ({ text, keep: () => findZone() === "contact", stay: stay && index === texts.length - 1 })));
+      queue.push(...texts.map((text, index) => ({ text, keep: () => findZone() === home && bot.play.zoom === 0, stay: stay && index === texts.length - 1 })));
     };
 
     let cheeredAt = -9;
@@ -437,7 +447,7 @@ export default function BotVoice({ active }: { active: boolean }) {
       }
       document.title = title;
       lastInput = gsap.ticker.time;
-      if (performance.now() - leftAt > 3000) window.setTimeout(() => (asleep ? wake() : bot.place !== "stage" && bot.place !== "talk" && act("back")), 350);
+      if (performance.now() - leftAt > 3000) window.setTimeout(() => (asleep ? wake() : !onStage() && act("back")), 350);
     };
 
     const touch = ["pointermove", "pointerdown", "keydown", "wheel", "touchstart"];

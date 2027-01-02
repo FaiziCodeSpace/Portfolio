@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
-import { act, bot, slap, stroke, tell, tooMuch } from "@/lib/bot";
+import { act, bot, feelHead, tell } from "@/lib/bot";
+import { steadyHeight } from "@/lib/view";
 
 const EMAIL = "faizanwebdev1@gmail.com";
 const PHONE = "923150706255";
@@ -88,7 +89,7 @@ export default function Contact({ active, onReplay }: { active: boolean; onRepla
 
     const compose = () => {
       const W = section.clientWidth;
-      const H = window.innerHeight;
+      const H = steadyHeight();
       seenW = W;
       seenH = H;
       const tiny = W < 761 || W < H;
@@ -243,7 +244,7 @@ export default function Contact({ active, onReplay }: { active: boolean; onRepla
     };
 
     const tick = () => {
-      if (section.clientWidth !== seenW || Math.abs(window.innerHeight - seenH) > 120) compose();
+      if (section.clientWidth !== seenW || steadyHeight() !== seenH) compose();
       const rect = section.getBoundingClientRect();
       const H = window.innerHeight;
       if (state === "away" && rect.top < H * 0.4 && !stateRef.current.sent) open();
@@ -263,29 +264,7 @@ export default function Contact({ active, onReplay }: { active: boolean; onRepla
       file.style.transform = `translate(${(body.x - rect.left + file2.x).toFixed(1)}px, ${(y + file2.y).toFixed(1)}px) translate(-50%, -50%) scale(${(file2.size * (1 + body.squash * 0.35)).toFixed(4)}, ${(file2.size * (1 - body.squash)).toFixed(4)})`;
     };
 
-    const onHead = (event: PointerEvent) => {
-      const rect = head.getBoundingClientRect();
-      const y = (event.clientY - rect.top) / rect.height;
-      const over = y > 0.28 && y < 0.68;
-      head.style.cursor = over ? "grab" : "pointer";
-      if (over) stroke(event.clientX);
-    };
-    const onTap = (event: MouseEvent) => {
-      const rect = head.getBoundingClientRect();
-      const x = (event.clientX - rect.left) / rect.width;
-      const y = (event.clientY - rect.top) / rect.height;
-      if (event.detail === 0) {
-        act("pet");
-        window.setTimeout(() => act("petend"), 1400);
-        return;
-      }
-      if (tooMuch()) return;
-      if (y < 0.3) act("twang");
-      else if (Math.abs(x - 0.5) < 0.09) act("boop");
-      else slap(x < 0.5 ? "left" : "right");
-    };
-    head.addEventListener("pointermove", onHead);
-    head.addEventListener("click", onTap);
+    const letGo = feelHead(head);
 
     document.fonts
       .load(`900 100px "${FACE}"`, "ABC")
@@ -308,8 +287,7 @@ export default function Contact({ active, onReplay }: { active: boolean; onRepla
       line?.kill();
       gsap.ticker.remove(tick);
       gsap.killTweensOf([talk, file2, run, cover, stamp, paper]);
-      head.removeEventListener("pointermove", onHead);
-      head.removeEventListener("click", onTap);
+      letGo();
       Object.assign(talk, { w: 0, k: 0, hop: 0, squash: 0 });
       show.current.ready = false;
       section.style.minHeight = "";

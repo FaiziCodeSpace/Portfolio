@@ -4,6 +4,7 @@ import "@fontsource-variable/anybody/wdth.css";
 import "@fontsource-variable/mona-sans/wdth.css";
 import "@fontsource-variable/bricolage-grotesque/wght.css";
 import "./globals.css";
+import "./cursor.css";
 
 export const metadata: Metadata = {
   title: "Faizan Khan, full-stack developer and UI/UX designer",
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body>
         {children}
         <noscript>

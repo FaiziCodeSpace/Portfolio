@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import gsap from "gsap";
 import { bot } from "@/lib/bot";
 import { follow } from "@/lib/film";
+import { steadyHeight } from "@/lib/view";
 
 const FACE = "Anybody Variable";
 const CARDS = [
@@ -90,9 +91,10 @@ export default function Think() {
       stop?.();
       context?.revert();
       width = stage.clientWidth;
-      height = stage.clientHeight;
+      height = steadyHeight();
       const W = width;
       const H = height;
+      const deep = stage.clientHeight;
       const small = W < 761 || W < H;
       const edge = small ? 20 : Math.min(72, Math.max(20, W * 0.044));
 
@@ -340,7 +342,7 @@ export default function Think() {
         film
           .to(".fit-press", { scale: 0.6, opacity: 0, duration: 0.35 }, 11.1)
           .set(".think-wash", { autoAlpha: 1 }, 11.3)
-          .fromTo(".think-wash", { clipPath: `inset(${hy}px ${W - hx - heroW}px ${H - hy - heroH}px ${hx}px round ${heroH / 2}px)` }, { clipPath: "inset(0px 0px 0px 0px round 0px)", duration: 0.85, ease: "power3.inOut" }, 11.3)
+          .fromTo(".think-wash", { clipPath: `inset(${hy}px ${W - hx - heroW}px ${deep - hy - heroH}px ${hx}px round ${heroH / 2}px)` }, { clipPath: "inset(0px 0px 0px 0px round 0px)", duration: 0.85, ease: "power3.inOut" }, 11.3)
           .to(".think-guide", { backgroundColor: "#0c0b0a", duration: 0.2, ease: "none" }, 11.6)
           .set(".think-act2", { autoAlpha: 1 }, 11.8);
         point(steps[1][0], 11.75);
@@ -426,20 +428,21 @@ export default function Think() {
           .set(".think-guide", { autoAlpha: 1 }, 32.86)
           .to(".think-guide", { scale: lastDot.size / guide, duration: 0.45, ease: "back.out(3)" }, 32.87)
           .set(".think-dawn", { autoAlpha: 1 }, 34.4)
-          .fromTo(".think-dawn", { clipPath: `inset(${lastDot.y}px ${W - lastDot.x - lastDot.size}px ${H - lastDot.y - lastDot.size}px ${lastDot.x}px)` }, { clipPath: "inset(0px 0px 0px 0px)", duration: 1, ease: "power3.inOut" }, 34.4)
+          .fromTo(".think-dawn", { clipPath: `inset(${lastDot.y}px ${W - lastDot.x - lastDot.size}px ${deep - lastDot.y - lastDot.size}px ${lastDot.x}px)` }, { clipPath: "inset(0px 0px 0px 0px)", duration: 1, ease: "power3.inOut" }, 34.4)
           .to({}, { duration: 0.1 });
 
         const cheers = [9.4, 18.9, 28, 33];
         let mood = "";
-        let drawn = false;
+        let drawn = true;
         let cheered = 0;
         let visible = false;
         film.eventCallback("onUpdate", () => {
           const now = film.time();
           bot.think = now;
-          if (now > 2.5 && now < 6.4) drawPop();
-          else if (now <= 2.5 && pop.enter === 0 && drawn) drawPop();
-          drawn = now > 2.5 && now < 6.4;
+          const popping = now > 2.5 && now < 6.4;
+          if (popping || (now <= 2.5 && drawn)) drawPop();
+          if (now <= 6.4) drawn = popping;
+          else drawn = true;
           const next = now > 11.75 && now < 15 ? "amber" : now >= 15 && now < 35.12 ? "dark" : now >= 35.12 ? "amber" : "";
           mood = next;
           const passed = cheers.filter((beat) => now > beat).length;
@@ -448,7 +451,7 @@ export default function Think() {
         });
         let shown = "";
         section.dataset.enter = "0.055";
-        stop = follow(film, section, (seen) => {
+        stop = follow(film, section, stage, (seen) => {
           visible = seen;
           const next = seen ? mood : "";
           if (next === shown) return;
@@ -462,7 +465,7 @@ export default function Think() {
     const onResize = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        if (stage.clientWidth === width && Math.abs(stage.clientHeight - height) < 120) return;
+        if (stage.clientWidth === width && Math.abs(steadyHeight() - height) < 2) return;
         compose();
       }, 180);
     };

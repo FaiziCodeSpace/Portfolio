@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import gsap from "gsap";
 import { act, bot as shared, petted, slap, stroke, tooMuch } from "@/lib/bot";
+import { steadyHeight } from "@/lib/view";
 
 type BotColour = "black" | "white";
 
@@ -257,7 +258,7 @@ export default function BotLoader({
       const place = (event as CustomEvent<string>).detail;
       if (rootRef.current) rootRef.current.dataset.place = place;
       shared.place = place;
-      if (place === "stage" || place === "talk") setHint(false);
+      if (place === "stage" || place === "talk" || place === "play") setHint(false);
     };
     window.addEventListener("bot:place", onPlace);
     return () => window.removeEventListener("bot:place", onPlace);
@@ -404,6 +405,7 @@ export default function BotLoader({
     let originX = 0;
     let originY = 0;
     let bitCount = 0;
+    let measured = "";
     let lastX = 0;
     let nextBlink = Infinity;
     let autoPick: gsap.core.Tween | null = null;
@@ -435,7 +437,8 @@ export default function BotLoader({
 
     const corner = () => {
       const unit = cols < 110 ? 11 : 15;
-      return { x: Math.round(cols - unit - 4), y: Math.round(rows - unit * 0.95 - 5), unit };
+      const low = Math.min(rows, Math.ceil((steadyHeight() * dpr - offsetY) / cell));
+      return { x: Math.round(cols - unit - 4), y: Math.round(low - unit * 0.95 - 5), unit };
     };
 
     const spread = (fromX: number, fromY: number) => {
@@ -581,6 +584,9 @@ export default function BotLoader({
     };
 
     const measure = () => {
+      const seen = `${window.innerWidth} ${steadyHeight()} ${window.devicePixelRatio}`;
+      if (settled && seen === measured) return;
+      measured = seen;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       width = Math.round(window.innerWidth * dpr);
       height = Math.round(window.innerHeight * dpr);
@@ -598,10 +604,12 @@ export default function BotLoader({
       root.style.setProperty("--bot-left", toCss(spot.x - spot.unit, offsetX));
       root.style.setProperty("--bot-top", toCss(spot.y - spot.unit * 1.05, offsetY));
       Object.assign(shared, { left: (offsetX + (spot.x - spot.unit) * cell) / dpr, top: (offsetY + (spot.y - spot.unit * 1.05) * cell) / dpr, size: (spot.unit * 2 * cell) / dpr });
+      const gapHalf = gapPx / 2;
+      Object.assign(shared.corner, { x: (offsetX + spot.x * cell - gapHalf) / dpr, y: (offsetY + (spot.y + spot.unit * 0.95) * cell - gapHalf) / dpr, cell: cell / dpr, unit: spot.unit });
       root.style.setProperty("--bot-size", `${(spot.unit * 2 * cell) / dpr}px`);
       Object.assign(bot, settled ? spot : home);
       frame();
-      scatter();
+      if (!settled) scatter();
     };
 
     const hop = (height: number) =>
@@ -937,7 +945,7 @@ export default function BotLoader({
   const pet = (event: React.PointerEvent<HTMLButtonElement>) => {
     const { x, y } = spotOf(event);
     const onHead = y > 0.2 && y < 0.56 && x > 0.06 && x < 0.94;
-    event.currentTarget.style.cursor = onHead ? "grab" : "pointer";
+    event.currentTarget.style.cursor = onHead ? "var(--cursor-grab)" : "var(--cursor-hand)";
     if (onHead) stroke(event.clientX);
     if (petted()) {
       known.current = true;
@@ -985,7 +993,7 @@ export default function BotLoader({
           font: inherit;
           font-size: 1.0625rem;
           font-weight: 600;
-          cursor: pointer;
+          cursor: var(--cursor-hand);
           transition: transform 0.15s ease;
         }
         .bot-ask button:active { transform: scale(0.97); }
@@ -999,7 +1007,7 @@ export default function BotLoader({
           border: 0;
           padding: 0;
           background: transparent;
-          cursor: pointer;
+          cursor: var(--cursor-hand);
           pointer-events: auto;
           touch-action: pan-y;
           -webkit-tap-highlight-color: transparent;
@@ -1020,8 +1028,10 @@ export default function BotLoader({
         }
         [data-loader="settled"][data-place="stage"] > canvas,
         [data-loader="settled"][data-place="talk"] > canvas,
+        [data-loader="settled"][data-place="play"] > canvas,
         [data-loader="settled"][data-place="deep"] > canvas { visibility: hidden; }
         [data-loader="settled"][data-place="talk"] .bot-tap,
+        [data-loader="settled"][data-place="play"] .bot-tap,
         [data-loader="settled"][data-place="stage"] .bot-tap { display: none; }
         .bot-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
         @keyframes bot-in { from { opacity: 0; translate: 0 8px; } }
